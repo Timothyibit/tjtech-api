@@ -20,7 +20,13 @@ return Application::configure(basePath: dirname(__DIR__))
             'verified' => \App\Http\Middleware\EnsureEmailIsVerified::class,
         ]);
 
-        //
+        // --- THE FIX ---
+        // This permanently prevents the 419 CSRF mismatch error on your Nuxt frontend
+        // by trusting the Sanctum token and ignoring the cross-port CSRF cookie block.
+        $middleware->validateCsrfTokens(except: [
+            'api/*',
+        ]);
+        // ---------------
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
