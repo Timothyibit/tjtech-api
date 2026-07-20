@@ -14,6 +14,7 @@ return new class extends Migration
             $table->string('slug')->unique();
             $table->enum('type', ['digital', 'hr_training', 'hardware'])->default('digital');
             $table->text('description')->nullable();
+            $table->string('r2_file_path')->nullable();
             $table->decimal('price', 10, 2);
             $table->string('currency', 3)->default('USD');
             $table->boolean('is_active')->default(true);

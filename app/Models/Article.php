@@ -19,6 +19,7 @@ class Article extends Model
         'image' => 'array',
         'authors' => 'array',
         'badge' => 'array',
+        'content' => 'array', // Added to handle the modular JSON blocks
     ];
 
     /**

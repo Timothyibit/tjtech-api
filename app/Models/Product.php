@@ -17,6 +17,7 @@ class Product extends Model
         'description',
         'price',
         'currency',
+        'r2_file_path',
         'is_active'
     ];
 

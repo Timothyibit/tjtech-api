@@ -13,6 +13,8 @@ use App\Http\Controllers\Api\V1\Admin\ArticleController;
 use App\Http\Controllers\Api\V1\Admin\FaqController;
 use App\Http\Controllers\Api\V1\FileStorageController;
 use App\Http\Controllers\Api\V1\PublicContentController;
+use App\Http\Controllers\Api\V1\Admin\ProductController;
+use App\Http\Controllers\Api\V1\OrderController;
 
 Route::get('/test', function () {
     return response()->json([
@@ -37,6 +39,9 @@ Route::prefix('v1')->group(function () {
     Route::get('/articles', [PublicContentController::class, 'articles']);
     Route::get('/articles/{slug}', [PublicContentController::class, 'article']);
     Route::get('/faqs', [PublicContentController::class, 'faqs']);
+    Route::get('/products', [ProductController::class, 'index']);
+    Route::get('/products/{slug}', [ProductController::class, 'show']);
+    Route::post('/checkout', [OrderController::class, 'checkout']);
 });
 
 // ==========================================
@@ -58,6 +63,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
         
         Route::post('/storage/avatar', [FileStorageController::class, 'uploadAvatar']);
         Route::post('/storage/secure-link', [FileStorageController::class, 'generateSecureLink']);
+        Route::post('/storage/article-image', [App\Http\Controllers\Api\V1\FileStorageController::class, 'uploadArticleImage']);
+
+
 
         Route::prefix('admin')->group(function () {
             Route::get('/customers', [CustomerController::class, 'index']);

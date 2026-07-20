@@ -21,7 +21,7 @@ class ArticleController extends Controller
     {
         $validated = $request->validate([
             'title' => 'required|string|max:255',
-            'content' => 'required|string',
+            'content' => 'required|array', // Updated to accept the new JSON block array
             'excerpt' => 'nullable|string',
             'status' => 'required|in:draft,published,archived',
             'image' => 'nullable|array',
@@ -42,7 +42,9 @@ class ArticleController extends Controller
             'published_at' => $validated['status'] === 'published' ? now() : null,
         ]);
 
-        $textToEmbed = "Title: {$article->title}. Content: {$article->content}";
+        // Safely extract text from the JSON block array for Gemini embeddings
+        $parsedText = $this->extractTextFromBlocks($article->content);
+        $textToEmbed = "Title: {$article->title}. Content: {$parsedText}";
         $embedding = $this->getGeminiEmbedding($textToEmbed);
         
         if ($embedding) {
@@ -52,9 +54,12 @@ class ArticleController extends Controller
         return response()->json($article, 201);
     }
 
-    public function show($id)
+    public function show($slug)
     {
-        return response()->json(Article::findOrFail($id));
+        // Use where('slug', ...) instead of findOrFail($id)
+        $article = Article::where('slug', $slug)->firstOrFail();
+        
+        return response()->json($article);
     }
 
     public function update(Request $request, $id)
@@ -63,7 +68,7 @@ class ArticleController extends Controller
 
         $validated = $request->validate([
             'title' => 'sometimes|required|string|max:255',
-            'content' => 'sometimes|required|string',
+            'content' => 'sometimes|required|array', // Updated to accept the new JSON block array
             'excerpt' => 'nullable|string',
             'status' => 'sometimes|required|in:draft,published,archived',
             'image' => 'nullable|array',
@@ -79,11 +84,11 @@ class ArticleController extends Controller
             $validated['published_at'] = now();
         }
 
-        // Because we set $guarded = [] on the Model, we can pass the validated array directly.
-        // It will safely update image, authors, and badge if they exist in the request.
         $article->update($validated);
 
-        $textToEmbed = "Title: {$article->title}. Content: {$article->content}";
+        // Safely extract text from the JSON block array for Gemini embeddings
+        $parsedText = $this->extractTextFromBlocks($article->content);
+        $textToEmbed = "Title: {$article->title}. Content: {$parsedText}";
         $embedding = $this->getGeminiEmbedding($textToEmbed);
         
         if ($embedding) {
@@ -97,5 +102,37 @@ class ArticleController extends Controller
     {
         Article::findOrFail($id)->delete();
         return response()->json(['status' => 'success']);
+    }
+
+    /**
+     * Recursively digs through the JSON blocks to extract raw text strings.
+     * This prevents Array-to-String conversion errors and strips out URLs, 
+     * block IDs, and component types to ensure clean data for the vectorizer.
+     */
+    private function extractTextFromBlocks($blocks)
+    {
+        if (!is_array($blocks)) return '';
+        
+        $textExtracts = [];
+        
+        array_walk_recursive($blocks, function($value, $key) use (&$textExtracts) {
+            if (
+                is_string($value) && 
+                !filter_var($value, FILTER_VALIDATE_URL) && 
+                $key !== 'id' && 
+                $key !== 'type' && 
+                $key !== 'layout' && 
+                $key !== 'style' &&
+                $key !== 'platform' &&
+                $key !== 'language'
+            ) {
+                // Strip markdown formatting and HTML tags for a clean embedding string
+                $cleanText = strip_tags($value);
+                $cleanText = preg_replace('/[#_*\[\]]/', '', $cleanText); 
+                $textExtracts[] = trim($cleanText);
+            }
+        });
+        
+        return implode(' ', array_filter($textExtracts));
     }
 }
