@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -10,19 +9,20 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\Traits\HasRoles; // <-- Added Spatie Trait Import
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
-    /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    // <-- Added HasRoles to the use statement below
+    use HasApiTokens, HasFactory, Notifiable, HasRoles;
 
     /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
+     * Append the primary role string to the JSON response for Nuxt consumption.
      */
+    protected $appends = ['role'];
+
     protected function casts(): array
     {
         return [
@@ -32,17 +32,18 @@ class User extends Authenticatable
     }
 
     /**
-     * Get all of the orders associated with this user.
-     * Links the user record directly to the new orders ledger table.
+     * Accessor to return the user's primary role name.
      */
+    public function getRoleAttribute(): string
+    {
+        return $this->roles->pluck('name')->first() ?? 'customer';
+    }
+
     public function orders()
     {
         return $this->hasMany(Order::class);
     }
 
-    /**
-     * Get all articles written by the user.
-     */
     public function articles()
     {
         return $this->hasMany(Article::class);

@@ -15,6 +15,8 @@ use App\Http\Controllers\Api\V1\FileStorageController;
 use App\Http\Controllers\Api\V1\PublicContentController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
 use App\Http\Controllers\Api\V1\OrderController;
+use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
 
 Route::get('/test', function () {
     return response()->json([
@@ -41,7 +43,8 @@ Route::prefix('v1')->group(function () {
     Route::get('/faqs', [PublicContentController::class, 'faqs']);
     Route::get('/products', [ProductController::class, 'index']);
     Route::get('/products/{slug}', [ProductController::class, 'show']);
-    Route::post('/checkout', [OrderController::class, 'checkout']);
+    
+    Route::post('/payment/verify', [OrderController::class, 'verify']);
 });
 
 // ==========================================
@@ -57,20 +60,41 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     // V1 API Endpoints
     Route::prefix('v1')->group(function () {
+        
+        // Customer Dashboard & Analytics
         Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
         Route::get('/dashboard/chart', [DashboardController::class, 'chart']);
         Route::get('/dashboard/sales', [DashboardController::class, 'sales']);
-        
+
+        // User Profile & Security Settings
+        Route::get('/user', [UserController::class, 'show']);
+        Route::put('/user/profile', [UserController::class, 'updateProfile']);
+        Route::put('/user/password', [UserController::class, 'updatePassword']);
+
+        // E-Commerce & Checkout
+        Route::get('/orders', [OrderController::class, 'index']);
+        Route::post('/checkout', [OrderController::class, 'checkout']);
+
+        // Cloudflare R2 Secure File Storage
         Route::post('/storage/avatar', [FileStorageController::class, 'uploadAvatar']);
         Route::post('/storage/secure-link', [FileStorageController::class, 'generateSecureLink']);
-        Route::post('/storage/article-image', [App\Http\Controllers\Api\V1\FileStorageController::class, 'uploadArticleImage']);
+        Route::post('/storage/article-image', [FileStorageController::class, 'uploadArticleImage']);
+        Route::post('/storage/product-asset', [FileStorageController::class, 'uploadProductAsset']);
 
-
-
-        Route::prefix('admin')->group(function () {
+        // ==========================================
+        // ADMIN MANAGEMENT ROUTES (Protected by RBAC)
+        // ==========================================
+        Route::prefix('admin')->middleware(['role:admin'])->group(function () {
             Route::get('/customers', [CustomerController::class, 'index']);
+            
+            Route::get('/orders', [AdminOrderController::class, 'index']);
+            Route::get('/orders/stats', [AdminOrderController::class, 'stats']);
+            Route::get('/orders/{id}', [AdminOrderController::class, 'show']);
+            Route::put('/orders/{id}/status', [AdminOrderController::class, 'updateStatus']);
+
             Route::apiResource('articles', ArticleController::class);
             Route::apiResource('faqs', FaqController::class);
+            Route::apiResource('products', ProductController::class);
         });
     });
     

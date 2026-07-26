@@ -18,6 +18,10 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerate();
 
         $user = $request->user();
+        
+        // Eager load Spatie roles
+        $user->load('roles');
+        
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([

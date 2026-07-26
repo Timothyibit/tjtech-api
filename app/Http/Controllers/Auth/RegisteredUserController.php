@@ -27,6 +27,9 @@ class RegisteredUserController extends Controller
             'password' => Hash::make($request->string('password')),
         ]);
 
+        // Assign default Spatie role
+        $user->assignRole('customer');
+
         event(new Registered($user));
 
         Auth::login($user);
@@ -34,7 +37,7 @@ class RegisteredUserController extends Controller
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([
-            'user' => $user,
+            'user' => $user->load('roles'),
             'access_token' => $token,
         ], 201);
     }

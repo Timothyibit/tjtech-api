@@ -11,7 +11,7 @@ class FlutterwaveService
 
     public function __construct()
     {
-        $this->secretKey = config('services.flutterwave.secret');
+        $this->secretKey = env('FLUTTERWAVE_SECRET_KEY');
     }
 
     public function initializeTransaction($order, $customer)
@@ -19,9 +19,9 @@ class FlutterwaveService
         $response = Http::withToken($this->secretKey)
             ->post("{$this->baseUrl}/payments", [
                 'tx_ref' => $order->reference_number,
-                'amount' => $order->total_amount, // Flutterwave takes standard numerical values
+                'amount' => $order->total_amount,
                 'currency' => $order->currency,
-                'redirect_url' => config('app.frontend_url') . '/payment/verify',
+                'redirect_url' => env('FRONTEND_URL', 'http://localhost:3000') . '/payment/verify',
                 'customer' => [
                     'email' => $customer['email'],
                     'name' => $customer['name'],
@@ -37,5 +37,18 @@ class FlutterwaveService
         }
 
         return $response->json('data.link');
+    }
+
+    public function verifyTransaction($reference)
+    {
+        // Changed to use the verify_by_reference endpoint!
+        $response = Http::withToken($this->secretKey)
+            ->get("{$this->baseUrl}/transactions/verify_by_reference?tx_ref={$reference}");
+
+        if ($response->successful() && $response->json('data.status') === 'successful') {
+            return $response->json('data');
+        }
+
+        return null;
     }
 }

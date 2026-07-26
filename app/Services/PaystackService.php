@@ -11,9 +11,22 @@ class PaystackService
 
     public function __construct()
     {
-        $this->secretKey = config('services.paystack.secret');
+        // Pull directly from .env instead of config
+        $this->secretKey = env('PAYSTACK_SECRET_KEY'); 
     }
 
+    public function verifyTransaction($reference)
+    {
+        $response = Http::withToken($this->secretKey)
+            ->get("{$this->baseUrl}/transaction/verify/{$reference}");
+
+        if ($response->successful() && $response->json('data.status') === 'success') {
+            return $response->json('data');
+        }
+
+        return null;
+    }
+    
     public function initializeTransaction($order, $customer)
     {
         // Paystack expects amounts in the lowest denomination (kobo/cents)

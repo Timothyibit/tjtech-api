@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use App\Models\Product;
+use App\Models\OrderItem;
 
 class FileStorageController extends Controller
 {
@@ -34,18 +36,37 @@ class FileStorageController extends Controller
     public function generateSecureLink(Request $request)
     {
         $request->validate([
-            'file_path' => 'required|string',
+            'product_id' => 'required|exists:products,id',
         ]);
 
-        $path = $request->input('file_path');
+        $user = $request->user();
+        $productId = $request->product_id;
 
-        if (!Storage::disk('r2')->exists($path)) {
-            return response()->json(['error' => 'File not found in the cloud drive.'], 404);
+        // 1. Audit Check: Did this specific user pay for this specific product?
+        $hasPurchased = OrderItem::whereHas('order', function ($query) use ($user) {
+            $query->where('user_id', $user->id)
+                  ->where('status', 'paid');
+        })->where('product_id', $productId)->exists();
+
+        if (!$hasPurchased) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Unauthorized. You do not have a paid license for this asset.'
+            ], 403);
+        }
+
+        $product = Product::find($productId);
+
+        if (!$product->r2_file_path || !Storage::disk('r2')->exists($product->r2_file_path)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'The digital asset file is missing from the cloud drive.'
+            ], 404);
         }
 
         // Generate a cryptographically signed URL that expires in exactly 15 minutes
         $secureUrl = Storage::disk('r2')->temporaryUrl(
-            $path,
+            $product->r2_file_path,
             now()->addMinutes(15)
         );
 
@@ -56,6 +77,28 @@ class FileStorageController extends Controller
             'expires_in' => '15 minutes'
         ]);
     }
+    
+    // NEW: Handles secure digital assets (PDFs, ZIPs, MP4s)
+    public function uploadProductAsset(Request $request)
+    {
+        $request->validate([
+            'file' => 'required|file|max:512000', // Massive 500MB limit for video courses
+        ]);
+
+        $file = $request->file('file');
+        $extension = $file->getClientOriginalExtension();
+        $filename = 'asset_' . Str::uuid() . '.' . $extension;
+
+        // We DO NOT set this to public. It stays private to prevent theft.
+        $path = $file->storeAs('products/assets', $filename, 'r2');
+
+        // Returns just the path so the frontend can save it to PostgreSQL
+        return response()->json([
+            'status' => 'success',
+            'url' => $path, 
+        ]);
+    }
+
     public function uploadArticleImage(Request $request)
     {
         $request->validate([
