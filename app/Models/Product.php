@@ -9,7 +9,6 @@ class Product extends Model
 {
     use HasFactory;
 
-    // These are the ONLY fields Laravel is allowed to save to the database
     protected $fillable = [
         'name',
         'slug',
@@ -17,20 +16,44 @@ class Product extends Model
         'type',
         'price',
         'currency',
-        'image_path',    // <--- Whitelisted Cover Image
-        'r2_file_path',  // <--- Whitelisted Digital Asset Path
+        'image_path',
+        'r2_file_path',
         'is_active',
     ];
 
-    // Forces PostgreSQL to return these specific formats to Vue
     protected $casts = [
         'is_active' => 'boolean',
         'price' => 'decimal:2'
     ];
     
-    // Optional: If you plan to relate products to order items later
+    // Automatically attach these calculated fields to all API responses
+    protected $appends = ['average_rating', 'reviews_count'];
+
+    public function images()
+    {
+        return $this->hasMany(ProductImage::class)->orderBy('sort_order', 'asc');
+    }
+
     public function orderItems()
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    // Connects the reviews table
+    public function reviews()
+    {
+        return $this->hasMany(Review::class)->latest();
+    }
+
+    // Calculates the average rating (e.g., 4.5) dynamically
+    public function getAverageRatingAttribute()
+    {
+        return round($this->reviews()->avg('rating') ?: 0, 1);
+    }
+
+    // Counts total reviews dynamically
+    public function getReviewsCountAttribute()
+    {
+        return $this->reviews()->count();
     }
 }

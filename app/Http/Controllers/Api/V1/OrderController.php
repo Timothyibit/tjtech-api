@@ -91,16 +91,24 @@ class OrderController extends Controller
         try {
             $paymentUrl = DB::transaction(function () use ($request) {
                 
-                // 1. Strictly require an authenticated Sanctum user session
-                $user = auth('sanctum')->user();
+                // 1. Let Laravel automatically resolve the user from the secure session cookie
+                $user = $request->user();
                 if (!$user) {
                     throw new \Exception("Authentication required. Please log in to complete your purchase.");
                 }
 
-                // 2. Override billing email with the authenticated user's primary account email
+                // 2. COMPULSORY EMAIL LOGIC
+                $formEmail = $request->customer['email'];
+
+                // If GitHub hid their email (it's null), permanently save the form email to their profile.
+                if (!$user->email) {
+                    $user->update(['email' => $formEmail]);
+                }
+
+                // ALWAYS use the exact email typed into the checkout form for this specific order record
                 $billingCustomer = [
                     'name' => $request->customer['name'],
-                    'email' => $user->email, // Forces gateway receipts to go to the login account email
+                    'email' => $formEmail, 
                     'phone' => $request->customer['phone'] ?? null
                 ];
 
@@ -133,10 +141,13 @@ class OrderController extends Controller
                 // 3. Create Order tied strictly to the authenticated user ID
                 $order = Order::create([
                     'user_id' => $user->id,
-                    'reference_number' => 'TJT' . strtoupper(uniqid()) . time(), // Alphanumeric for Squad compatibility
+                    'reference_number' => 'TJT' . strtoupper(uniqid()) . time(), 
                     'status' => 'pending',
                     'total_amount' => $totalAmount,
-                    'currency' => $orderCurrency
+                    'currency' => $orderCurrency,
+                    'customer_name' => $billingCustomer['name'],
+                    'customer_email' => $billingCustomer['email'],
+                    'customer_phone' => $billingCustomer['phone']
                 ]);
 
                 foreach ($validatedItems as $vItem) {

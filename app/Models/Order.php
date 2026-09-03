@@ -15,7 +15,10 @@ class Order extends Model
         'reference_number',
         'status',
         'total_amount',
-        'currency'
+        'currency',
+        'customer_name',   
+        'customer_email',   
+        'customer_phone'    
     ];
 
     protected $casts = [

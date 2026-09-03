@@ -9,19 +9,27 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
-use Spatie\Permission\Traits\HasRoles; // <-- Added Spatie Trait Import
+use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'email', 'password', 'avatar', 'provider', 'provider_id', 'username', 'status', 'location'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
-    // <-- Added HasRoles to the use statement below
     use HasApiTokens, HasFactory, Notifiable, HasRoles;
 
     /**
-     * Append the primary role string to the JSON response for Nuxt consumption.
+     * Forces Spatie's native middleware to always evaluate against 
+     * your seeded 'web' database records during Sanctum requests.
      */
-    protected $appends = ['role'];
+    protected string $guard_name = 'web';
+
+    protected function getDefaultGuardName(): string
+    {
+        return $this->guard_name;
+    }
+    
+
+    protected $appends = ['role', 'permission_list'];
 
     protected function casts(): array
     {
@@ -31,12 +39,14 @@ class User extends Authenticatable
         ];
     }
 
-    /**
-     * Accessor to return the user's primary role name.
-     */
     public function getRoleAttribute(): string
     {
         return $this->roles->pluck('name')->first() ?? 'customer';
+    }
+
+    public function getPermissionListAttribute(): array
+    {
+        return $this->getAllPermissions()->pluck('name')->toArray();
     }
 
     public function orders()

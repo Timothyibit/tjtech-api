@@ -12,7 +12,7 @@ return new class extends Migration
             $table->id();
             $table->string('name');
             $table->string('slug')->unique();
-            $table->enum('type', ['digital', 'hr_training', 'hardware'])->default('digital');
+            $table->enum('type', ['digital', 'contract', 'hr_training', 'hardware'])->default('digital');
             $table->text('description')->nullable();
             $table->string('r2_file_path')->nullable();
             $table->decimal('price', 10, 2);
