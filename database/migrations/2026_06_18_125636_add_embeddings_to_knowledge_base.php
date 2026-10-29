@@ -9,18 +9,17 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Only run pgvector if using Postgres
-        if (DB::getDriverName() === 'pgsql') {
-            Schema::ensureVectorExtensionExists();
+        // 1. Activate the pgvector extension securely inside Neon Postgres
+        Schema::ensureVectorExtensionExists();
 
-            Schema::table('articles', function (Blueprint $table) {
-                $table->vector('embedding', dimensions: 768)->nullable()->index();
-            });
+        Schema::table('articles', function (Blueprint $table) {
+            // Gemini uses 768 dimensions!
+            $table->vector('embedding', dimensions: 768)->nullable()->index();
+        });
 
-            Schema::table('faqs', function (Blueprint $table) {
-                $table->vector('embedding', dimensions: 768)->nullable()->index();
-            });
-        }
+        Schema::table('faqs', function (Blueprint $table) {
+            $table->vector('embedding', dimensions: 768)->nullable()->index();
+        });
     }
 
     public function down(): void

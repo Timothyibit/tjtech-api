@@ -39,7 +39,7 @@ class PaystackService
                 'currency' => $order->currency,
                 'reference' => $order->reference_number,
                 // We will build this Nuxt page in the next step
-                'callback_url' => config('app.frontend_url') . '/payment/verify', 
+                'callback_url' => env('FRONTEND_URL', 'http://localhost:3000') . '/payment/verify', 
                 'metadata' => [
                     'order_id' => $order->id,
                     'gateway' => 'paystack'

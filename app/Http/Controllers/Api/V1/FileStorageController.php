@@ -102,10 +102,14 @@ class FileStorageController extends Controller
     public function uploadArticleImage(Request $request)
     {
         $request->validate([
-            'image' => 'required|image|mimes:jpeg,png,jpg,webp,gif|max:10240', // 10MB limit
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp,gif|max:10240',
+            'file' => 'nullable|image|mimes:jpeg,png,jpg,webp,gif|max:10240',
         ]);
 
-        $file = $request->file('image');
+        $file = $request->file('image') ?? $request->file('file');
+        if (!$file) {
+            return response()->json(['error' => 'No image file uploaded.'], 422);
+        }
         $extension = $file->getClientOriginalExtension();
         // Generate a clean, collision-free filename
         $filename = 'media_' . Str::uuid() . '.' . $extension;
