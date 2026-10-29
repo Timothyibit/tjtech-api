@@ -96,6 +96,7 @@ Route::middleware(['auth:sanctum', EnsureEmailIsVerified::class])->group(functio
         // ADMIN MANAGEMENT ROUTES (Protected Natively by Spatie)
         // ==========================================
         Route::prefix('admin')->middleware(['role:admin'])->group(function () {
+            Route::post('/upload', [FileStorageController::class, 'uploadArticleImage']);
             
             // CUSTOMER MANAGEMENT ROUTES
             Route::get('/customers', [AdminCustomerController::class, 'index']);
