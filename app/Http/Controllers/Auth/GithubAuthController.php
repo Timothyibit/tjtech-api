@@ -35,12 +35,12 @@ class GithubAuthController extends Controller
                 ]
             );
 
-            // THE FIX: Immediately block suspended users from logging in
+            // Block suspended accounts
             if ($user->status === 'suspended') {
                 return redirect(env('FRONTEND_URL', 'http://localhost:3000') . '/login?error=suspended');
             }
 
-            // Assign baseline customer access only if the user has no existing roles
+            // Assign baseline customer access only if user has no roles
             if ($user->roles()->exists() === false) {
                 $user->assignRole('customer');
             }
@@ -48,14 +48,20 @@ class GithubAuthController extends Controller
             $sessionId = $request->session()->getId();
             Chat::where('user_id', $sessionId)->update(['user_id' => $user->id]);
 
+            // Eager load roles
+            $user->load('roles');
+
+            // Generate an explicit API bearer token for Nuxt
+            $token = $user->createToken('auth_token')->plainTextToken;
+
             Auth::login($user, true);
 
-            // Redirects to the Nuxt hydration landing pad to secure the cookie in Incognito
-            return redirect(env('FRONTEND_URL', 'http://localhost:3000'). '/auth/callback');
+            // Redirect to callback landing pad with token query param
+            return redirect(env('FRONTEND_URL', 'http://localhost:3000') . '/auth/callback?token=' . urlencode($token));
             
         } catch (\Exception $e) {
             Log::error('GitHub OAuth error: ' . $e->getMessage());
-            return redirect(env('FRONTEND_URL', 'http://localhost:3000') . '/?error=auth_failed');
+            return redirect(env('FRONTEND_URL', 'http://localhost:3000') . '/login?error=auth_failed');
         }
     }
 }
