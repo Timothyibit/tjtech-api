@@ -52,34 +52,36 @@ Route::prefix('v1')->group(function () {
     Route::post('/payment/verify', [OrderController::class, 'verify']);
 });
 
+// Helper function to return user with eager-loaded roles
+$resolveUser = function (Request $request) {
+    $user = $request->user();
+    if ($user) {
+        $user->load('roles');
+    }
+    return response()->json($user);
+};
+
 // ==========================================
 // PROTECTED ROUTES (Requires valid Sanctum Token)
 // ==========================================
-Route::middleware(['auth:sanctum'])->group(function () {
+Route::middleware(['auth:sanctum'])->group(function () use ($resolveUser) {
     
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy']);
     
-    // Core Profile Route (Returns user + roles + permissions)
-    Route::get('/user', function (Request $request) {
-        $user = $request->user();
-        if ($user) {
-            $user->load('roles');
-        }
-        return response()->json($user);
-    });
+    // Core Profile Routes (supports both /api/user and /api/v1/user)
+    Route::get('/user', $resolveUser);
 
     // V1 API Endpoints
-    Route::prefix('v1')->group(function () {
+    Route::prefix('v1')->group(function () use ($resolveUser) {
         
+        Route::get('/user', $resolveUser);
+        Route::put('/user/profile', [UserController::class, 'updateProfile']);
+        Route::put('/user/password', [UserController::class, 'updatePassword']);
+
         // Customer Dashboard & Analytics
         Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
         Route::get('/dashboard/chart', [DashboardController::class, 'chart']);
         Route::get('/dashboard/sales', [DashboardController::class, 'sales']);
-        
-        // User Profile & Security Settings
-        Route::get('/user', [UserController::class, 'show']);
-        Route::put('/user/profile', [UserController::class, 'updateProfile']);
-        Route::put('/user/password', [UserController::class, 'updatePassword']);
 
         // E-Commerce & Checkout
         Route::get('/orders', [OrderController::class, 'index']);
