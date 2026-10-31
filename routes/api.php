@@ -93,6 +93,8 @@ Route::middleware(['auth:sanctum'])->group(function () use ($resolveUser) {
         
         // Secure Cloudflare R2 Expiring Download Generation
         Route::get('/downloads/{productId}', [FileStorageController::class, 'generateExpiringDownloadUrl']);
+        Route::post('/storage/article-image', [FileStorageController::class, 'uploadArticleImage']);
+        Route::post('/storage/product-asset', [FileStorageController::class, 'uploadProductAsset']);
 
         // System Asset Storage (Multi-Disk R2 / S3)
         Route::post('/assets/upload', [UploadController::class, 'store']);
