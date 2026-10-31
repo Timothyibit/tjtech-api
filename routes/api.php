@@ -76,6 +76,7 @@ Route::middleware(['auth:sanctum'])->group(function () use ($resolveUser) {
         
         Route::get('/user', $resolveUser);
         Route::put('/user/profile', [UserController::class, 'updateProfile']);
+        Route::post('/user/avatar', [UserController::class, 'uploadAvatar']);
         Route::put('/user/password', [UserController::class, 'updatePassword']);
 
         // Customer Dashboard & Analytics

@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
@@ -26,10 +28,11 @@ class UserController extends Controller
                 'required',
                 'email',
                 'max:255',
-                Rule::unique('users')->ignore($user->id), // Prevent taking someone else's email
+                Rule::unique('users')->ignore($user->id),
             ],
             'phone' => 'nullable|string|max:20',
             'bio' => 'nullable|string|max:500',
+            'avatar' => 'nullable|string|max:1000',
         ]);
 
         $user->update($validated);
@@ -37,6 +40,32 @@ class UserController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Profile updated successfully.',
+            'user' => $user
+        ]);
+    }
+
+    // Upload & Save Profile Avatar
+    public function uploadAvatar(Request $request)
+    {
+        $request->validate([
+            'avatar' => 'required|image|mimes:jpeg,png,jpg,webp,gif|max:5120', // 5MB limit
+        ]);
+
+        $user = $request->user();
+        $file = $request->file('avatar');
+        $extension = $file->getClientOriginalExtension();
+        $fileName = 'avatar_' . $user->id . '_' . time() . '.' . $extension;
+
+        // Store file publicly in avatars directory
+        $path = $file->storeAs('avatars', $fileName, 'public');
+        $avatarUrl = url('/storage/' . $path);
+
+        $user->update(['avatar' => $avatarUrl]);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Avatar updated successfully.',
+            'avatar' => $avatarUrl,
             'user' => $user
         ]);
     }
@@ -51,7 +80,7 @@ class UserController extends Controller
             'new_password' => 'required|string|min:8|different:current_password',
         ]);
 
-        // Verify that the current password matches the database hash
+        // Verify that current password matches database hash
         if (!Hash::check($request->current_password, $user->password)) {
             return response()->json([
                 'status' => 'error',
@@ -59,7 +88,7 @@ class UserController extends Controller
             ], 422);
         }
 
-        // Hash and save the new password
+        // Hash and save new password
         $user->update([
             'password' => Hash::make($request->new_password)
         ]);
