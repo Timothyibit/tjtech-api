@@ -60,8 +60,15 @@ class GoogleAuthController extends Controller
                 $user->assignRole('customer');
             }
 
-            $sessionId = $request->session()->getId();
-            Chat::where('user_id', $sessionId)->update(['user_id' => $user->id]);
+            // Safely associate guest chat if session is available
+            try {
+                if ($request->hasSession()) {
+                    $sessionId = $request->session()->getId();
+                    Chat::where('user_id', $sessionId)->update(['user_id' => $user->id]);
+                }
+            } catch (\Throwable $e) {
+                // Ignore session store absence for stateless API calls
+            }
 
             // Eager load roles
             $user->load('roles');
