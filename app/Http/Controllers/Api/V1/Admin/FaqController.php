@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Faq;
 use App\Traits\VectorizesContent;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class FaqController extends Controller
 {
@@ -27,13 +29,7 @@ class FaqController extends Controller
         ]);
 
         $faq = Faq::create($validated);
-
-        $textToEmbed = "Category: {$faq->category}. Question: {$faq->question} Answer: {$faq->answer}";
-        $embedding = $this->getGeminiEmbedding($textToEmbed);
-        
-        if ($embedding) {
-            $faq->update(['embedding' => $embedding]);
-        }
+        $this->syncFaqEmbedding($faq);
 
         return response()->json($faq, 201);
     }
@@ -56,13 +52,7 @@ class FaqController extends Controller
         ]);
 
         $faq->update($validated);
-
-        $textToEmbed = "Category: {$faq->category}. Question: {$faq->question} Answer: {$faq->answer}";
-        $embedding = $this->getGeminiEmbedding($textToEmbed);
-        
-        if ($embedding) {
-            $faq->update(['embedding' => $embedding]);
-        }
+        $this->syncFaqEmbedding($faq);
 
         return response()->json($faq);
     }
@@ -71,5 +61,22 @@ class FaqController extends Controller
     {
         Faq::findOrFail($id)->delete();
         return response()->json(['status' => 'success']);
+    }
+
+    private function syncFaqEmbedding(Faq $faq): void
+    {
+        try {
+            if (!Schema::hasColumn('faqs', 'embedding')) {
+                return;
+            }
+            $textToEmbed = "Category: {$faq->category}. Question: {$faq->question} Answer: {$faq->answer}";
+            $embedding = $this->getGeminiEmbedding($textToEmbed);
+
+            if ($embedding) {
+                $faq->update(['embedding' => $embedding]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Skipped FAQ embedding sync: ' . $e->getMessage());
+        }
     }
 }

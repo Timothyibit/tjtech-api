@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Spatie\Permission\Models\Role;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +29,7 @@ class RegisteredUserController extends Controller
         ]);
 
         // Assign default Spatie role
+        Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
         $user->assignRole('customer');
 
         event(new Registered($user));

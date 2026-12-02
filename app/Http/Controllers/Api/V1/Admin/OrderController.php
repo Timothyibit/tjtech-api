@@ -41,6 +41,12 @@ class OrderController extends Controller
         return response()->json($orders);
     }
 
+    public function show($id)
+    {
+        $order = Order::with(['user', 'items.product'])->findOrFail($id);
+        return response()->json($order);
+    }
+
     // 3. Allows you to manually change an order from 'paid' to 'shipped'
     public function updateStatus(Request $request, $id)
     {

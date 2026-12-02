@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Laravel\Socialite\Facades\Socialite;
+use Spatie\Permission\Models\Role;
 
 class GithubAuthController extends Controller
 {
@@ -36,7 +37,7 @@ class GithubAuthController extends Controller
             );
 
             // Block suspended accounts
-            if ($user->status === 'suspended') {
+            if (($user->status ?? 'active') === 'suspended') {
                 $err = 'suspended';
                 return response()->make("
                     <!DOCTYPE html>
@@ -58,6 +59,7 @@ class GithubAuthController extends Controller
 
             // Assign baseline customer access only if user has no roles
             if ($user->roles()->exists() === false) {
+                Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
                 $user->assignRole('customer');
             }
 

@@ -14,17 +14,17 @@ class ProductController extends Controller
     {
         // Eager load images so the frontend receives the gallery array
         $products = Product::with('images')->orderBy('created_at', 'desc')->get();
-        $baseUrl = rtrim(env('CLOUDFLARE_R2_URL'), '/');
+        $baseUrl = rtrim((string) env('CLOUDFLARE_R2_URL', ''), '/');
 
         $products->transform(function ($product) use ($baseUrl) {
             if ($product->image_path && !Str::startsWith($product->image_path, 'http')) {
-                $product->image_path = $baseUrl . '/' . $product->image_path;
+                $product->image_path = ($baseUrl !== '' ? $baseUrl . '/' . $product->image_path : $product->image_path);
             }
             
             // Format the gallery image URLs
             $product->images->transform(function ($image) use ($baseUrl) {
                 if ($image->image_path && !Str::startsWith($image->image_path, 'http')) {
-                    $image->image_path = $baseUrl . '/' . $image->image_path;
+                    $image->image_path = ($baseUrl !== '' ? $baseUrl . '/' . $image->image_path : $image->image_path);
                 }
                 return $image;
             });
@@ -46,15 +46,15 @@ class ProductController extends Controller
         }
 
         $product = $query->firstOrFail();
-        $baseUrl = rtrim(env('CLOUDFLARE_R2_URL'), '/');
+        $baseUrl = rtrim((string) env('CLOUDFLARE_R2_URL', ''), '/');
         
         if ($product->image_path && !Str::startsWith($product->image_path, 'http')) {
-            $product->image_path = $baseUrl . '/' . $product->image_path;
+            $product->image_path = ($baseUrl !== '' ? $baseUrl . '/' . $product->image_path : $product->image_path);
         }
 
         $product->images->transform(function ($image) use ($baseUrl) {
             if ($image->image_path && !Str::startsWith($image->image_path, 'http')) {
-                $image->image_path = $baseUrl . '/' . $image->image_path;
+                $image->image_path = ($baseUrl !== '' ? $baseUrl . '/' . $image->image_path : $image->image_path);
             }
             return $image;
         });
@@ -74,7 +74,7 @@ class ProductController extends Controller
         // Format the image URLs for the related products so the frontend can display them
         $relatedProducts->transform(function ($rp) use ($baseUrl) {
             if ($rp->image_path && !Str::startsWith($rp->image_path, 'http')) {
-                $rp->image_path = $baseUrl . '/' . $rp->image_path;
+                $rp->image_path = ($baseUrl !== '' ? $baseUrl . '/' . $rp->image_path : $rp->image_path);
             }
             return $rp;
         });
@@ -108,8 +108,8 @@ class ProductController extends Controller
         // Save the gallery images to the database
         if ($request->has('gallery_images') && is_array($request->gallery_images)) {
             foreach ($request->gallery_images as $index => $path) {
-                $baseUrl = rtrim(env('CLOUDFLARE_R2_URL'), '/');
-                $cleanPath = str_replace($baseUrl . '/', '', $path);
+                $baseUrl = rtrim((string) env('CLOUDFLARE_R2_URL', ''), '/');
+                $cleanPath = ($baseUrl !== '' ? str_replace($baseUrl . '/', '', $path) : $path);
                 
                 $product->images()->create([
                     'image_path' => $cleanPath,
@@ -152,11 +152,11 @@ class ProductController extends Controller
         if ($request->has('gallery_images')) {
             $existingPaths = $product->images()->pluck('image_path')->toArray();
             $newPaths = $request->gallery_images;
-            $baseUrl = rtrim(env('CLOUDFLARE_R2_URL'), '/');
+            $baseUrl = rtrim((string) env('CLOUDFLARE_R2_URL', ''), '/');
             
             // Clean the incoming URLs so we can compare them to the DB
             $cleanNewPaths = array_map(function($path) use ($baseUrl) {
-                return str_replace($baseUrl . '/', '', $path);
+                return ($baseUrl !== '' ? str_replace($baseUrl . '/', '', $path) : $path);
             }, $newPaths);
             
             // Delete removed images from Cloudflare R2
@@ -187,10 +187,10 @@ class ProductController extends Controller
     public function destroy($id)
     {
         $product = Product::with('images')->findOrFail($id);
-        $baseUrl = rtrim(env('CLOUDFLARE_R2_URL'), '/');
+        $baseUrl = rtrim((string) env('CLOUDFLARE_R2_URL', ''), '/');
 
         $imagePath = $product->image_path;
-        if ($imagePath && Str::startsWith($imagePath, $baseUrl)) {
+        if ($imagePath && ($baseUrl !== '' && Str::startsWith($imagePath, $baseUrl))) {
             $imagePath = str_replace($baseUrl . '/', '', $imagePath);
         }
         if ($imagePath && !Str::startsWith($imagePath, 'http')) {
@@ -198,7 +198,7 @@ class ProductController extends Controller
         }
 
         $r2Path = $product->r2_file_path;
-        if ($r2Path && Str::startsWith($r2Path, $baseUrl)) {
+        if ($r2Path && ($baseUrl !== '' && Str::startsWith($r2Path, $baseUrl))) {
             $r2Path = str_replace($baseUrl . '/', '', $r2Path);
         }
         if ($r2Path && !Str::startsWith($r2Path, 'http')) {
@@ -208,7 +208,7 @@ class ProductController extends Controller
         // Delete all gallery files from R2
         foreach ($product->images as $galleryImage) {
             $gPath = $galleryImage->image_path;
-            if ($gPath && Str::startsWith($gPath, $baseUrl)) {
+            if ($gPath && ($baseUrl !== '' && Str::startsWith($gPath, $baseUrl))) {
                 $gPath = str_replace($baseUrl . '/', '', $gPath);
             }
             if ($gPath && !Str::startsWith($gPath, 'http')) {

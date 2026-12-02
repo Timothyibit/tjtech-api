@@ -12,11 +12,11 @@ return new class extends Migration
         if (DB::getDriverName() === 'pgsql') {
             Schema::ensureVectorExtensionExists();
 
-            Schema::table('articles', function (Blueprint ) {
+            Schema::table('articles', function (Blueprint $table) {
                 $table->vector('embedding', dimensions: 768)->nullable()->index();
             });
 
-            Schema::table('faqs', function (Blueprint ) {
+            Schema::table('faqs', function (Blueprint $table) {
                 $table->vector('embedding', dimensions: 768)->nullable()->index();
             });
         }

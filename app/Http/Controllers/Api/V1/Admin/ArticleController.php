@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Article;
 use App\Traits\VectorizesContent;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class ArticleController extends Controller
@@ -21,7 +23,7 @@ class ArticleController extends Controller
     {
         $validated = $request->validate([
             'title' => 'required|string|max:255',
-            'content' => 'required|array', // Updated to accept the new JSON block array
+            'content' => 'required|array',
             'excerpt' => 'nullable|string',
             'status' => 'required|in:draft,published,archived',
             'image' => 'nullable|array',
@@ -34,7 +36,7 @@ class ArticleController extends Controller
             'title' => $validated['title'],
             'slug' => Str::slug($validated['title']) . '-' . uniqid(),
             'content' => $validated['content'],
-            'excerpt' => $validated['excerpt'],
+            'excerpt' => $validated['excerpt'] ?? null,
             'status' => $validated['status'],
             'image' => $validated['image'] ?? null,
             'authors' => $validated['authors'] ?? null,
@@ -42,23 +44,15 @@ class ArticleController extends Controller
             'published_at' => $validated['status'] === 'published' ? now() : null,
         ]);
 
-        // Safely extract text from the JSON block array for Gemini embeddings
-        $parsedText = $this->extractTextFromBlocks($article->content);
-        $textToEmbed = "Title: {$article->title}. Content: {$parsedText}";
-        $embedding = $this->getGeminiEmbedding($textToEmbed);
-        
-        if ($embedding) {
-            $article->update(['embedding' => $embedding]);
-        }
+        $this->syncArticleEmbedding($article);
 
         return response()->json($article, 201);
     }
 
     public function show($slug)
     {
-        // Use where('slug', ...) instead of findOrFail($id)
         $article = Article::where('slug', $slug)->firstOrFail();
-        
+
         return response()->json($article);
     }
 
@@ -68,7 +62,7 @@ class ArticleController extends Controller
 
         $validated = $request->validate([
             'title' => 'sometimes|required|string|max:255',
-            'content' => 'sometimes|required|array', // Updated to accept the new JSON block array
+            'content' => 'sometimes|required|array',
             'excerpt' => 'nullable|string',
             'status' => 'sometimes|required|in:draft,published,archived',
             'image' => 'nullable|array',
@@ -85,15 +79,7 @@ class ArticleController extends Controller
         }
 
         $article->update($validated);
-
-        // Safely extract text from the JSON block array for Gemini embeddings
-        $parsedText = $this->extractTextFromBlocks($article->content);
-        $textToEmbed = "Title: {$article->title}. Content: {$parsedText}";
-        $embedding = $this->getGeminiEmbedding($textToEmbed);
-        
-        if ($embedding) {
-            $article->update(['embedding' => $embedding]);
-        }
+        $this->syncArticleEmbedding($article);
 
         return response()->json($article);
     }
@@ -104,35 +90,47 @@ class ArticleController extends Controller
         return response()->json(['status' => 'success']);
     }
 
-    /**
-     * Recursively digs through the JSON blocks to extract raw text strings.
-     * This prevents Array-to-String conversion errors and strips out URLs, 
-     * block IDs, and component types to ensure clean data for the vectorizer.
-     */
+    private function syncArticleEmbedding(Article $article): void
+    {
+        try {
+            if (!Schema::hasColumn('articles', 'embedding')) {
+                return;
+            }
+            $parsedText = $this->extractTextFromBlocks($article->content);
+            $textToEmbed = "Title: {$article->title}. Content: {$parsedText}";
+            $embedding = $this->getGeminiEmbedding($textToEmbed);
+
+            if ($embedding) {
+                $article->update(['embedding' => $embedding]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Skipped article embedding sync: ' . $e->getMessage());
+        }
+    }
+
     private function extractTextFromBlocks($blocks)
     {
         if (!is_array($blocks)) return '';
-        
+
         $textExtracts = [];
-        
+
         array_walk_recursive($blocks, function($value, $key) use (&$textExtracts) {
             if (
-                is_string($value) && 
-                !filter_var($value, FILTER_VALIDATE_URL) && 
-                $key !== 'id' && 
-                $key !== 'type' && 
-                $key !== 'layout' && 
+                is_string($value) &&
+                !filter_var($value, FILTER_VALIDATE_URL) &&
+                $key !== 'id' &&
+                $key !== 'type' &&
+                $key !== 'layout' &&
                 $key !== 'style' &&
                 $key !== 'platform' &&
                 $key !== 'language'
             ) {
-                // Strip markdown formatting and HTML tags for a clean embedding string
                 $cleanText = strip_tags($value);
-                $cleanText = preg_replace('/[#_*\[\]]/', '', $cleanText); 
+                $cleanText = preg_replace('/[#_*\[\]]/', '', $cleanText);
                 $textExtracts[] = trim($cleanText);
             }
         });
-        
+
         return implode(' ', array_filter($textExtracts));
     }
 }

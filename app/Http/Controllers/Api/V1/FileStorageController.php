@@ -33,6 +33,12 @@ class FileStorageController extends Controller
         ]);
     }
 
+    public function generateExpiringDownloadUrl(Request $request, $productId)
+    {
+        $request->merge(['product_id' => $productId]);
+        return $this->generateSecureLink($request);
+    }
+
     public function generateSecureLink(Request $request)
     {
         $request->validate([

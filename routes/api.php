@@ -78,6 +78,7 @@ Route::middleware(['auth:sanctum'])->group(function () use ($resolveUser) {
         Route::put('/user/profile', [UserController::class, 'updateProfile']);
         Route::post('/user/avatar', [UserController::class, 'uploadAvatar']);
         Route::put('/user/password', [UserController::class, 'updatePassword']);
+        Route::delete('/user', [UserController::class, 'destroy']);
 
         // Customer Dashboard & Analytics
         Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
@@ -93,6 +94,7 @@ Route::middleware(['auth:sanctum'])->group(function () use ($resolveUser) {
         
         // Secure Cloudflare R2 Expiring Download Generation
         Route::get('/downloads/{productId}', [FileStorageController::class, 'generateExpiringDownloadUrl']);
+        Route::post('/storage/secure-link', [FileStorageController::class, 'generateSecureLink']);
         Route::post('/storage/article-image', [FileStorageController::class, 'uploadArticleImage']);
         Route::post('/storage/product-asset', [FileStorageController::class, 'uploadProductAsset']);
 
@@ -106,6 +108,8 @@ Route::middleware(['auth:sanctum'])->group(function () use ($resolveUser) {
         Route::prefix('admin')->middleware(['role:admin'])->group(function () {
             
             Route::get('/customers', [AdminCustomerController::class, 'index']);
+            Route::get('/customers/{id}', [AdminCustomerController::class, 'show']);
+            Route::get('/customers/{id}/payments', [AdminCustomerController::class, 'payments']);
             Route::put('/customers/{id}/role', [AdminCustomerController::class, 'updateRole']);
             Route::put('/customers/{id}/status', [AdminCustomerController::class, 'updateStatus']);
             Route::delete('/customers/{id}', [AdminCustomerController::class, 'destroy']);
@@ -117,7 +121,7 @@ Route::middleware(['auth:sanctum'])->group(function () use ($resolveUser) {
 
             Route::apiResource('articles', ArticleController::class);
             Route::apiResource('faqs', FaqController::class);
-            Route::apiResource('products', ProductController::class)->except(['index', 'show']);
+            Route::apiResource('products', ProductController::class);
         });
     });
 });
