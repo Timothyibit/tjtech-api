@@ -3,8 +3,9 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
 use App\Models\Chat;
+use App\Models\PlatformSetting;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -22,21 +23,30 @@ class GithubAuthController extends Controller
     {
         try {
             $githubUser = Socialite::driver('github')->stateless()->user();
-            
-            $user = User::updateOrCreate(
-                [
+
+            $existing = User::where('provider', 'github')
+                ->where('provider_id', $githubUser->getId())
+                ->first();
+
+            if ($existing) {
+                $existing->update([
+                    'name' => $githubUser->getName() ?: $existing->name,
+                    'email' => $existing->email ?: $githubUser->getEmail(),
+                    'avatar' => $existing->avatar ?: $githubUser->getAvatar(),
+                    'username' => $existing->username ?: $githubUser->getNickname(),
+                ]);
+                $user = $existing;
+            } else {
+                $user = User::create([
                     'provider' => 'github',
                     'provider_id' => $githubUser->getId(),
-                ],
-                [
                     'name' => $githubUser->getName() ?? 'GitHub User',
                     'email' => $githubUser->getEmail(),
                     'avatar' => $githubUser->getAvatar(),
                     'username' => $githubUser->getNickname(),
-                ]
-            );
+                ]);
+            }
 
-            // Block suspended accounts
             if (($user->status ?? 'active') === 'suspended') {
                 $err = 'suspended';
                 return response()->make("
@@ -57,32 +67,32 @@ class GithubAuthController extends Controller
                 ", 200, ['Content-Type' => 'text/html']);
             }
 
-            // Assign baseline customer access only if user has no roles
             if ($user->roles()->exists() === false) {
                 Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
                 $user->assignRole('customer');
             }
 
-            // Safely associate guest chat if session is available
             try {
                 if ($request->hasSession()) {
                     $sessionId = $request->session()->getId();
                     Chat::where('user_id', $sessionId)->update(['user_id' => $user->id]);
                 }
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 // Ignore session store absence for stateless API calls
             }
 
-            // Eager load roles
             $user->load('roles');
 
-            // Generate an explicit API bearer token for Nuxt
-            $token = $user->createToken('auth_token')->plainTextToken;
+            $requiresTwoFactor = $user->two_factor_enabled;
+            $enforcedForAdmin = (bool) PlatformSetting::getValue('security.enforce_admin_2fa', false);
+            $requiresTwoFactorSetup = $user->hasRole('admin') && $enforcedForAdmin && !$requiresTwoFactor;
+
+            $abilities = $requiresTwoFactor ? ['2fa:pending'] : ['*'];
+            $token = $user->createToken('auth_token', $abilities)->plainTextToken;
             $userData = json_encode($user);
 
             Auth::login($user, true);
 
-            // Return lightweight popup handshake HTML that posts message to opener and closes
             return response()->make("
                 <!DOCTYPE html>
                 <html>
@@ -106,7 +116,9 @@ class GithubAuthController extends Controller
                             var payload = {
                                 type: 'OAUTH_AUTH_SUCCESS',
                                 token: " . json_encode($token) . ",
-                                user: " . $userData . "
+                                user: " . $userData . ",
+                                requires_two_factor: " . ($requiresTwoFactor ? 'true' : 'false') . ",
+                                requires_two_factor_setup: " . ($requiresTwoFactorSetup ? 'true' : 'false') . "
                             };
                             if (window.opener) {
                                 window.opener.postMessage(payload, '*');
@@ -119,7 +131,6 @@ class GithubAuthController extends Controller
                 </body>
                 </html>
             ", 200, ['Content-Type' => 'text/html']);
-            
         } catch (\Exception $e) {
             Log::error('GitHub OAuth error: ' . $e->getMessage());
             $errorMsg = addslashes($e->getMessage());

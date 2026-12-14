@@ -4,8 +4,9 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
-use Illuminate\Http\Request;
+use App\Models\PlatformSetting;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 
@@ -16,7 +17,6 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
 
         $user = $request->user();
-
         if (($user->status ?? 'active') === 'suspended') {
             Auth::guard('web')->logout();
             if ($request->hasSession()) {
@@ -33,14 +33,20 @@ class AuthenticatedSessionController extends Controller
             $request->session()->regenerate();
         }
 
-        // Eager load Spatie roles
         $user->load('roles');
 
-        $token = $user->createToken('auth_token')->plainTextToken;
+        $requiresTwoFactor = $user->two_factor_enabled;
+        $enforcedForAdmin = (bool) PlatformSetting::getValue('security.enforce_admin_2fa', false);
+        $requiresTwoFactorSetup = $user->hasRole('admin') && $enforcedForAdmin && !$requiresTwoFactor;
+
+        $abilities = $requiresTwoFactor ? ['2fa:pending'] : ['*'];
+        $token = $user->createToken('auth_token', $abilities)->plainTextToken;
 
         return response()->json([
             'user' => $user,
             'access_token' => $token,
+            'requires_two_factor' => $requiresTwoFactor,
+            'requires_two_factor_setup' => $requiresTwoFactorSetup,
         ]);
     }
 

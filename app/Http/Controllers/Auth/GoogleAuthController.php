@@ -3,8 +3,9 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
 use App\Models\Chat;
+use App\Models\PlatformSetting;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -22,21 +23,29 @@ class GoogleAuthController extends Controller
     {
         try {
             $googleUser = Socialite::driver('google')->stateless()->user();
-            
-            $user = User::updateOrCreate(
-                [
+
+            $existing = User::where('provider', 'google')
+                ->where('provider_id', $googleUser->getId())
+                ->first();
+
+            if ($existing) {
+                $existing->update([
+                    'name' => $googleUser->getName() ?: $existing->name,
+                    'email' => $existing->email ?: $googleUser->getEmail(),
+                    'avatar' => $existing->avatar ?: $googleUser->getAvatar(),
+                ]);
+                $user = $existing;
+            } else {
+                $user = User::create([
                     'provider' => 'google',
                     'provider_id' => $googleUser->getId(),
-                ],
-                [
                     'name' => $googleUser->getName() ?? 'Google User',
                     'email' => $googleUser->getEmail(),
                     'avatar' => $googleUser->getAvatar(),
-                    'username' => null, 
-                ]
-            );
+                    'username' => null,
+                ]);
+            }
 
-            // Block suspended accounts
             if (($user->status ?? 'active') === 'suspended') {
                 $err = 'suspended';
                 return response()->make("
@@ -62,26 +71,27 @@ class GoogleAuthController extends Controller
                 $user->assignRole('customer');
             }
 
-            // Safely associate guest chat if session is available
             try {
                 if ($request->hasSession()) {
                     $sessionId = $request->session()->getId();
                     Chat::where('user_id', $sessionId)->update(['user_id' => $user->id]);
                 }
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 // Ignore session store absence for stateless API calls
             }
 
-            // Eager load roles
             $user->load('roles');
 
-            // Generate an explicit API bearer token for Nuxt
-            $token = $user->createToken('auth_token')->plainTextToken;
+            $requiresTwoFactor = $user->two_factor_enabled;
+            $enforcedForAdmin = (bool) PlatformSetting::getValue('security.enforce_admin_2fa', false);
+            $requiresTwoFactorSetup = $user->hasRole('admin') && $enforcedForAdmin && !$requiresTwoFactor;
+
+            $abilities = $requiresTwoFactor ? ['2fa:pending'] : ['*'];
+            $token = $user->createToken('auth_token', $abilities)->plainTextToken;
             $userData = json_encode($user);
 
             Auth::login($user, true);
 
-            // Return lightweight popup handshake HTML that posts message to opener and closes
             return response()->make("
                 <!DOCTYPE html>
                 <html>
@@ -105,7 +115,9 @@ class GoogleAuthController extends Controller
                             var payload = {
                                 type: 'OAUTH_AUTH_SUCCESS',
                                 token: " . json_encode($token) . ",
-                                user: " . $userData . "
+                                user: " . $userData . ",
+                                requires_two_factor: " . ($requiresTwoFactor ? 'true' : 'false') . ",
+                                requires_two_factor_setup: " . ($requiresTwoFactorSetup ? 'true' : 'false') . "
                             };
                             if (window.opener) {
                                 window.opener.postMessage(payload, '*');
@@ -118,7 +130,6 @@ class GoogleAuthController extends Controller
                 </body>
                 </html>
             ", 200, ['Content-Type' => 'text/html']);
-            
         } catch (\Exception $e) {
             Log::error('Google OAuth error: ' . $e->getMessage());
             $errorMsg = addslashes($e->getMessage());

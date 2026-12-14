@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Chat;
+use App\Models\SupportConversation;
+use App\Support\MediaUrl;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -10,60 +12,65 @@ use Illuminate\Support\Str;
 
 class UploadController extends Controller
 {
-    /**
-     * Translated from api/upload/[chatId].put.ts
-     */
-    public function store(Request $request, $chatId)
+    public function store(Request $request, ?string $chatId = null)
     {
         $request->validate([
-            'files' => 'required|file|max:10240', // 10MB limit
+            'files' => 'required|file|max:10240',
         ]);
 
-        $userId = Auth::id() ?? session()->getId();
-        $user = Auth::user();
-        $username = $user ? $user->username : 'anonymous';
+        $userId = Auth::guard('sanctum')->id() ?? Auth::id();
+        $user = Auth::guard('sanctum')->user() ?? Auth::user();
+        $username = $user?->username ?: ($user ? 'user_' . $user->id : 'visitor');
+        $folderChat = $chatId ?: 'general';
 
-        $chat = Chat::where('id', $chatId)->first();
-
-        if ($chat && $chat->user_id != $userId) {
-            return response()->json(['message' => 'You do not have permission.'], 403);
+        if ($chatId) {
+            $supportConv = SupportConversation::find($chatId);
+            if ($supportConv && $supportConv->user_id && $userId && (string) $supportConv->user_id !== (string) $userId) {
+                return response()->json(['message' => 'You do not have permission.'], 403);
+            }
+            $chat = Chat::find($chatId);
+            if ($chat && $userId && (string) $chat->user_id !== (string) $userId) {
+                return response()->json(['message' => 'You do not have permission.'], 403);
+            }
         }
 
         $file = $request->file('files');
-        $extension = $file->getClientOriginalExtension();
+        $extension = $file->getClientOriginalExtension() ?: 'bin';
         $randomName = Str::random(20) . '.' . $extension;
-        
-        // Save to storage (Defaults to local storage, can easily be swapped to S3)
-        $path = $file->storeAs("{$username}/{$chatId}", $randomName, 'public');
+
+        $disk = MediaUrl::publicDisk();
+        $path = $file->storeAs("support/{$username}/{$folderChat}", $randomName, $disk);
+        if ($disk === 'r2') {
+            try {
+                Storage::disk('r2')->setVisibility($path, 'public');
+            } catch (\Throwable) {
+            }
+        }
 
         return response()->json([
-            'url' => url('/storage/' . $path),
+            'url' => MediaUrl::urlFor($path, $disk),
             'pathname' => $path,
             'size' => $file->getSize(),
             'type' => $file->getMimeType(),
         ]);
     }
 
-    /**
-     * Translated from api/upload/[...pathname].delete.ts
-     */
     public function destroy(Request $request)
     {
-        $pathname = $request->query('pathname');
-        
-        if (!$pathname) {
+        $pathname = (string) $request->query('pathname', '');
+        if ($pathname === '') {
             return response()->json(['message' => 'Pathname required'], 400);
         }
 
-        $user = Auth::user();
-        $username = $user ? $user->username : 'anonymous';
+        $user = Auth::guard('sanctum')->user() ?? Auth::user();
+        $username = $user?->username ?: ($user ? 'user_' . $user->id : 'visitor');
 
-        // Security check: Only allow deleting files inside their own directory
-        if (!Str::startsWith($pathname, "{$username}/")) {
+        if (!Str::startsWith($pathname, ["{$username}/", "support/{$username}/"])) {
             return response()->json(['message' => 'You do not have permission.'], 403);
         }
 
-        Storage::disk('public')->delete($pathname);
+        $disk = MediaUrl::publicDisk();
+        Storage::disk($disk)->delete($pathname);
 
         return response()->json([], 204);
     }
