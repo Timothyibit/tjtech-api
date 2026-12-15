@@ -6,7 +6,9 @@ use App\Http\Controllers\Api\V1\Admin\FaqController;
 use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as AdminSettingsController;
+use App\Http\Controllers\Api\V1\Admin\NotificationBroadcastController;
 use App\Http\Controllers\Api\V1\Admin\SupportController as AdminSupportController;
+use App\Http\Controllers\Api\V1\UserNotificationController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\FileStorageController;
 use App\Http\Controllers\Api\V1\MediaController;
@@ -109,6 +111,10 @@ Route::middleware(['auth:sanctum', '2fa.verified'])->prefix('v1')->group(functio
     Route::post('/user/2fa/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes']);
     Route::post('/user/2fa/disable', [TwoFactorController::class, 'disable']);
 
+    Route::get('/user/notifications', [UserNotificationController::class, 'index']);
+    Route::post('/user/notifications/read-all', [UserNotificationController::class, 'markAllRead']);
+    Route::post('/user/notifications/{id}/read', [UserNotificationController::class, 'markRead']);
+
     Route::post('/support/conversations/claim', [SupportController::class, 'claim']);
 
     // Customer Dashboard & Analytics
@@ -158,6 +164,10 @@ Route::middleware(['auth:sanctum', '2fa.verified'])->prefix('v1')->group(functio
         Route::put('/settings/security', [AdminSettingsController::class, 'updateSecurity']);
         Route::get('/settings/notifications', [AdminSettingsController::class, 'getNotifications']);
         Route::put('/settings/notifications', [AdminSettingsController::class, 'updateNotifications']);
+
+        Route::get('/notifications/recipients', [NotificationBroadcastController::class, 'recipients']);
+        Route::get('/notifications/broadcasts', [NotificationBroadcastController::class, 'index']);
+        Route::post('/notifications/broadcast', [NotificationBroadcastController::class, 'store']);
 
         Route::apiResource('articles', ArticleController::class);
         Route::apiResource('faqs', FaqController::class);

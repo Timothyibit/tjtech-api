@@ -455,10 +455,22 @@ class SupportController extends Controller
                     Str::limit($e->getMessage(), 200)
                 );
 
-                $fallback = "I'm sorry, our instant desk is temporarily busy right now. Please click \"Message Team\" above and a specialist will reply directly in this thread.";
+                $fallback = $this->aiService->buildDeterministicFallbackReply($latestText);
+                SupportMessage::create([
+                    'id' => (string) Str::uuid(),
+                    'conversation_id' => $conv->id,
+                    'sender_type' => 'support_assistant',
+                    'sender_name' => 'T-J Tech Support',
+                    'sender_email' => null,
+                    'role' => 'assistant',
+                    'content' => $fallback,
+                    'parts' => [['type' => 'text', 'text' => $fallback]],
+                    'is_internal_note' => false,
+                ]);
+                $conv->update(['last_message_at' => now()]);
                 echo '0:' . json_encode($fallback) . "\n";
                 if (ob_get_level() > 0) {
-                    ob_flush();
+                    @ob_flush();
                 }
                 flush();
             }
