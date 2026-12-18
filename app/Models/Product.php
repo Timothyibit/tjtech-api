@@ -19,15 +19,22 @@ class Product extends Model
         'image_path',
         'r2_file_path',
         'is_active',
+        'allow_quantity',
+        'stock_quantity',
+        'sku',
+        'highlights',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
-        'price' => 'decimal:2'
+        'allow_quantity' => 'boolean',
+        'stock_quantity' => 'integer',
+        'price' => 'decimal:2',
+        'highlights' => 'array',
     ];
-    
+
     // Automatically attach these calculated fields to all API responses
-    protected $appends = ['average_rating', 'reviews_count'];
+    protected $appends = ['average_rating', 'reviews_count', 'effective_allow_quantity'];
 
     public function images()
     {
@@ -39,21 +46,32 @@ class Product extends Model
         return $this->hasMany(OrderItem::class);
     }
 
-    // Connects the reviews table
     public function reviews()
     {
         return $this->hasMany(Review::class)->latest();
     }
 
-    // Calculates the average rating (e.g., 4.5) dynamically
+    public function wishlists()
+    {
+        return $this->hasMany(Wishlist::class);
+    }
+
     public function getAverageRatingAttribute()
     {
         return round($this->reviews()->avg('rating') ?: 0, 1);
     }
 
-    // Counts total reviews dynamically
     public function getReviewsCountAttribute()
     {
         return $this->reviews()->count();
+    }
+
+    public function getEffectiveAllowQuantityAttribute(): bool
+    {
+        if (!is_null($this->allow_quantity)) {
+            return (bool) $this->allow_quantity;
+        }
+
+        return $this->type === 'hardware';
     }
 }

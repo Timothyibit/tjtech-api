@@ -11,8 +11,7 @@ class PaystackService
 
     public function __construct()
     {
-        // Pull directly from .env instead of config
-        $this->secretKey = env('PAYSTACK_SECRET_KEY'); 
+        $this->secretKey = env('PAYSTACK_SECRET_KEY');
     }
 
     public function verifyTransaction($reference)
@@ -26,10 +25,9 @@ class PaystackService
 
         return null;
     }
-    
+
     public function initializeTransaction($order, $customer)
     {
-        // Paystack expects amounts in the lowest denomination (kobo/cents)
         $amount = (int) ($order->total_amount * 100);
 
         $response = Http::withToken($this->secretKey)
@@ -38,12 +36,11 @@ class PaystackService
                 'amount' => $amount,
                 'currency' => $order->currency,
                 'reference' => $order->reference_number,
-                // We will build this Nuxt page in the next step
-                'callback_url' => env('FRONTEND_URL', 'http://localhost:3000') . '/payment/verify', 
+                'callback_url' => env('FRONTEND_URL', 'http://localhost:3000') . '/payment/verify',
                 'metadata' => [
                     'order_id' => $order->id,
-                    'gateway' => 'paystack'
-                ]
+                    'gateway' => 'paystack',
+                ],
             ]);
 
         if ($response->failed()) {
@@ -51,5 +48,51 @@ class PaystackService
         }
 
         return $response->json('data.authorization_url');
+    }
+
+    public function refundTransaction(string $reference, ?float $amount = null, ?string $reason = null): array
+    {
+        if (empty($this->secretKey)) {
+            return [
+                'success' => false,
+                'skipped' => true,
+                'message' => 'PAYSTACK_SECRET_KEY is not configured; refund recorded in ledger only.',
+            ];
+        }
+
+        try {
+            $payload = ['transaction' => $reference];
+            if ($amount !== null && $amount > 0) {
+                $payload['amount'] = (int) round($amount * 100);
+            }
+            if ($reason) {
+                $payload['merchant_note'] = $reason;
+            }
+
+            $response = Http::withToken($this->secretKey)
+                ->timeout(15)
+                ->post("{$this->baseUrl}/refund", $payload);
+
+            if ($response->successful() && $response->json('status') === true) {
+                return [
+                    'success' => true,
+                    'skipped' => false,
+                    'reference' => (string) ($response->json('data.id') ?? $response->json('data.transaction.reference') ?? $reference),
+                    'message' => $response->json('message') ?? 'Refund queued on Paystack.',
+                ];
+            }
+
+            return [
+                'success' => false,
+                'skipped' => false,
+                'message' => $response->json('message') ?? ('Paystack refund returned HTTP ' . $response->status()),
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'success' => false,
+                'skipped' => false,
+                'message' => 'Paystack connection error: ' . $e->getMessage(),
+            ];
+        }
     }
 }

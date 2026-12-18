@@ -3,13 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 use App\Models\Order;
 use App\Models\Product;
-use App\Models\User;
-use App\Services\PaystackService;
 use App\Services\FlutterwaveService;
+use App\Services\PaystackService;
 use App\Services\SquadService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class OrderController extends Controller
@@ -28,42 +27,48 @@ class OrderController extends Controller
     public function verify(Request $request)
     {
         $request->validate([
-            'reference' => 'required|string'
+            'reference' => 'required|string',
         ]);
 
         $reference = $request->reference;
 
-        // 1. Try Paystack
         $paystackData = $this->paystack->verifyTransaction($reference);
         if ($paystackData) {
-            return $this->markOrderAsPaid($reference);
+            return $this->markOrderAsPaid($reference, 'paystack', (string) ($paystackData['reference'] ?? $reference));
         }
 
-        // 2. Try Flutterwave
         $flutterwaveData = $this->flutterwave->verifyTransaction($reference);
         if ($flutterwaveData) {
-            return $this->markOrderAsPaid($flutterwaveData['tx_ref']);
+            return $this->markOrderAsPaid(
+                $flutterwaveData['tx_ref'],
+                'flutterwave',
+                (string) ($flutterwaveData['id'] ?? $reference)
+            );
         }
 
-        // 3. Try Squad
         $squadData = $this->squad->verifyTransaction($reference);
         if ($squadData) {
-            return $this->markOrderAsPaid($reference);
+            return $this->markOrderAsPaid($reference, 'squad', (string) ($squadData['transaction_ref'] ?? $reference));
         }
 
         return response()->json([
-            'status' => 'error', 
-            'message' => 'Payment verification failed. No valid transaction found on any gateway.'
+            'status' => 'error',
+            'message' => 'Payment verification failed. No valid transaction found on any gateway.',
         ], 400);
     }
 
-    private function markOrderAsPaid($reference)
+    private function markOrderAsPaid(string $reference, ?string $gateway = null, ?string $gatewayRef = null)
     {
         $order = Order::where('reference_number', $reference)->first();
-            
+
         if ($order && $order->status === 'pending') {
-            $order->update(['status' => 'paid']);
+            $order->update([
+                'status' => 'paid',
+                'payment_gateway' => $gateway ?: $order->payment_gateway,
+                'gateway_reference' => $gatewayRef ?: $order->gateway_reference,
+            ]);
         }
+
         return response()->json(['status' => 'success', 'order' => $order]);
     }
 
@@ -81,98 +86,97 @@ class OrderController extends Controller
     {
         $request->validate([
             'customer.name' => 'required|string|max:255',
-            'customer.email' => 'required|email',
+            'customer.email' => 'required|email|max:255',
+            'customer.phone' => 'nullable|string|max:50',
             'items' => 'required|array|min:1',
-            'items.*.id' => 'required|exists:products,id',
+            'items.*.id' => 'required|integer|exists:products,id',
             'items.*.quantity' => 'required|integer|min:1',
-            'gateway' => 'required|in:paystack,flutterwave,squad'
+            'gateway' => 'required|in:paystack,flutterwave,squad',
         ]);
 
         try {
             $paymentUrl = DB::transaction(function () use ($request) {
-                
-                // 1. Let Laravel automatically resolve the user from the secure session cookie
                 $user = $request->user();
-                if (!$user) {
-                    throw new \Exception("Authentication required. Please log in to complete your purchase.");
-                }
 
-                // 2. COMPULSORY EMAIL LOGIC
-                $formEmail = $request->customer['email'];
-
-                // If GitHub hid their email (it's null), permanently save the form email to their profile.
-                if (!$user->email) {
-                    $user->update(['email' => $formEmail]);
-                }
-
-                // ALWAYS use the exact email typed into the checkout form for this specific order record
                 $billingCustomer = [
                     'name' => $request->customer['name'],
-                    'email' => $formEmail, 
-                    'phone' => $request->customer['phone'] ?? null
+                    'email' => $request->customer['email'],
+                    'phone' => $request->customer['phone'] ?? null,
                 ];
 
                 $totalAmount = 0;
-                $orderCurrency = 'USD'; 
+                $orderCurrency = 'USD';
                 $validatedItems = [];
 
                 foreach ($request->items as $index => $item) {
                     $product = Product::where('id', $item['id'])
-                                      ->where('is_active', true)
-                                      ->firstOrFail();
+                        ->where('is_active', true)
+                        ->lockForUpdate()
+                        ->firstOrFail();
 
                     if ($index === 0) {
                         $orderCurrency = $product->currency;
                     } elseif ($product->currency !== $orderCurrency) {
-                        throw new \Exception("Currency mismatch in cart. All items must use the same currency.");
+                        throw new \Exception('Currency mismatch in cart. All items must use the same currency.');
                     }
 
-                    $subtotal = $product->price * $item['quantity'];
+                    $qty = (int) $item['quantity'];
+                    if (!$product->effective_allow_quantity && $qty > 1) {
+                        throw new \Exception("Single-unit license only: multiple quantities are disabled for {$product->name}.");
+                    }
+
+                    if (!is_null($product->stock_quantity)) {
+                        if ($product->stock_quantity < $qty) {
+                            throw new \Exception("Insufficient stock for {$product->name}. Available: {$product->stock_quantity}.");
+                        }
+                        $product->decrement('stock_quantity', $qty);
+                    }
+
+                    $subtotal = $product->price * $qty;
                     $totalAmount += $subtotal;
 
                     $validatedItems[] = [
                         'product_id' => $product->id,
-                        'quantity' => $item['quantity'],
+                        'quantity' => $qty,
                         'unit_price' => $product->price,
-                        'subtotal' => $subtotal
+                        'subtotal' => $subtotal,
                     ];
                 }
 
-                // 3. Create Order tied strictly to the authenticated user ID
                 $order = Order::create([
                     'user_id' => $user->id,
-                    'reference_number' => 'TJT' . strtoupper(uniqid()) . time(), 
+                    'reference_number' => 'TJT' . strtoupper(uniqid()) . time(),
                     'status' => 'pending',
                     'total_amount' => $totalAmount,
                     'currency' => $orderCurrency,
                     'customer_name' => $billingCustomer['name'],
                     'customer_email' => $billingCustomer['email'],
-                    'customer_phone' => $billingCustomer['phone']
+                    'customer_phone' => $billingCustomer['phone'],
+                    'payment_gateway' => $request->gateway,
                 ]);
 
                 foreach ($validatedItems as $vItem) {
                     $order->items()->create($vItem);
                 }
 
-                // 4. Route to the selected Gateway using the locked billing customer array
                 if ($request->gateway === 'paystack') {
                     return $this->paystack->initializeTransaction($order, $billingCustomer);
-                } elseif ($request->gateway === 'squad') {
-                    return $this->squad->initializeTransaction($order, $billingCustomer);
-                } else {
-                    return $this->flutterwave->initializeTransaction($order, $billingCustomer);
                 }
+                if ($request->gateway === 'squad') {
+                    return $this->squad->initializeTransaction($order, $billingCustomer);
+                }
+
+                return $this->flutterwave->initializeTransaction($order, $billingCustomer);
             });
 
             return response()->json([
                 'status' => 'success',
-                'payment_url' => $paymentUrl
+                'payment_url' => $paymentUrl,
             ]);
-
         } catch (\Exception $e) {
             return response()->json([
                 'status' => 'error',
-                'message' => $e->getMessage()
+                'message' => $e->getMessage(),
             ], 400);
         }
     }

@@ -3,12 +3,12 @@
 use App\Http\Controllers\Api\V1\Admin\ArticleController;
 use App\Http\Controllers\Api\V1\Admin\CustomerController as AdminCustomerController;
 use App\Http\Controllers\Api\V1\Admin\FaqController;
+use App\Http\Controllers\Api\V1\Admin\NotificationBroadcastController;
 use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
+use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as AdminSettingsController;
-use App\Http\Controllers\Api\V1\Admin\NotificationBroadcastController;
 use App\Http\Controllers\Api\V1\Admin\SupportController as AdminSupportController;
-use App\Http\Controllers\Api\V1\UserNotificationController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\FileStorageController;
 use App\Http\Controllers\Api\V1\MediaController;
@@ -18,6 +18,8 @@ use App\Http\Controllers\Api\V1\ReviewController;
 use App\Http\Controllers\Api\V1\SupportController;
 use App\Http\Controllers\Api\V1\TwoFactorController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\UserNotificationController;
+use App\Http\Controllers\Api\V1\WishlistController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\GithubAuthController;
 use App\Http\Controllers\Auth\GoogleAuthController;
@@ -56,6 +58,7 @@ Route::prefix('v1')->group(function () {
     Route::get('/faqs', [PublicContentController::class, 'faqs']);
     Route::get('/products', [ProductController::class, 'index']);
     Route::get('/products/{slug}', [ProductController::class, 'show']);
+    Route::post('/products/{productId}/reviews/{reviewId}/helpful', [ReviewController::class, 'vote']);
     Route::post('/payment/verify', [OrderController::class, 'verify']);
 
     // Unified CORS-safe public media delivery + signed email verification callback
@@ -116,6 +119,10 @@ Route::middleware(['auth:sanctum', '2fa.verified'])->prefix('v1')->group(functio
     Route::post('/user/notifications/read-all', [UserNotificationController::class, 'markAllRead']);
     Route::post('/user/notifications/{id}/read', [UserNotificationController::class, 'markRead']);
 
+    Route::get('/user/wishlist', [WishlistController::class, 'index']);
+    Route::post('/user/wishlist/{productId}', [WishlistController::class, 'toggle']);
+    Route::delete('/user/wishlist/{productId}', [WishlistController::class, 'destroy']);
+
     Route::post('/support/conversations/claim', [SupportController::class, 'claim']);
 
     // Customer Dashboard & Analytics
@@ -155,6 +162,12 @@ Route::middleware(['auth:sanctum', '2fa.verified'])->prefix('v1')->group(functio
         Route::get('/orders/stats', [AdminOrderController::class, 'stats']);
         Route::get('/orders/{id}', [AdminOrderController::class, 'show']);
         Route::put('/orders/{id}/status', [AdminOrderController::class, 'updateStatus']);
+        Route::post('/orders/{id}/cancel', [AdminOrderController::class, 'cancel']);
+        Route::post('/orders/{id}/refund', [AdminOrderController::class, 'refund']);
+
+        Route::get('/reviews', [AdminReviewController::class, 'index']);
+        Route::post('/reviews/{id}/reply', [AdminReviewController::class, 'reply']);
+        Route::delete('/reviews/{id}', [AdminReviewController::class, 'destroy']);
 
         Route::get('/support/overview', [AdminSupportController::class, 'overview']);
         Route::get('/support/notifications', [AdminSupportController::class, 'notifications']);

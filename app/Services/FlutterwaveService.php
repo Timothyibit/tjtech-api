@@ -28,8 +28,8 @@ class FlutterwaveService
                 ],
                 'meta' => [
                     'order_id' => $order->id,
-                    'gateway' => 'flutterwave'
-                ]
+                    'gateway' => 'flutterwave',
+                ],
             ]);
 
         if ($response->failed()) {
@@ -41,7 +41,6 @@ class FlutterwaveService
 
     public function verifyTransaction($reference)
     {
-        // Changed to use the verify_by_reference endpoint!
         $response = Http::withToken($this->secretKey)
             ->get("{$this->baseUrl}/transactions/verify_by_reference?tx_ref={$reference}");
 
@@ -50,5 +49,61 @@ class FlutterwaveService
         }
 
         return null;
+    }
+
+    public function refundTransaction(string $reference, ?float $amount = null, ?string $reason = null): array
+    {
+        if (empty($this->secretKey)) {
+            return [
+                'success' => false,
+                'skipped' => true,
+                'message' => 'FLUTTERWAVE_SECRET_KEY is not configured; refund recorded in ledger only.',
+            ];
+        }
+
+        try {
+            $verified = $this->verifyTransaction($reference);
+            $transactionId = $verified['id'] ?? null;
+            if (!$transactionId) {
+                return [
+                    'success' => false,
+                    'skipped' => false,
+                    'message' => 'Could not locate settled Flutterwave transaction ID for refund.',
+                ];
+            }
+
+            $payload = [];
+            if ($amount !== null && $amount > 0) {
+                $payload['amount'] = $amount;
+            }
+            if ($reason) {
+                $payload['comments'] = $reason;
+            }
+
+            $response = Http::withToken($this->secretKey)
+                ->timeout(15)
+                ->post("{$this->baseUrl}/transactions/{$transactionId}/refund", $payload);
+
+            if ($response->successful() && $response->json('status') === 'success') {
+                return [
+                    'success' => true,
+                    'skipped' => false,
+                    'reference' => (string) ($response->json('data.id') ?? $transactionId),
+                    'message' => $response->json('message') ?? 'Refund initiated on Flutterwave.',
+                ];
+            }
+
+            return [
+                'success' => false,
+                'skipped' => false,
+                'message' => $response->json('message') ?? ('Flutterwave refund returned HTTP ' . $response->status()),
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'success' => false,
+                'skipped' => false,
+                'message' => 'Flutterwave connection error: ' . $e->getMessage(),
+            ];
+        }
     }
 }

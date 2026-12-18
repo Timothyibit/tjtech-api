@@ -3,10 +3,11 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\User;
 use App\Models\Order;
+use App\Models\Review;
+use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
@@ -31,7 +32,9 @@ class DashboardController extends Controller
             $prevStart = clone $prevEnd->copy()->subDays($diffInDays)->startOfDay();
 
             $calculateVariation = function ($current, $previous) {
-                if ($previous == 0) return $current > 0 ? 100 : 0;
+                if ($previous == 0) {
+                    return $current > 0 ? 100 : 0;
+                }
                 return (int) round((($current - $previous) / $previous) * 100);
             };
 
@@ -41,42 +44,41 @@ class DashboardController extends Controller
             $currentOrders = Order::whereBetween('created_at', [$start, $end])->count();
             $prevOrders = Order::whereBetween('created_at', [$prevStart, $prevEnd])->count();
 
-            // Calculate revenue strictly for paid and shipped orders
-            $currentRevenue = Order::whereIn('status', ['paid', 'shipped'])
+            $currentRevenue = Order::whereIn('status', ['paid', 'processing', 'shipped'])
                 ->whereBetween('created_at', [$start, $end])
                 ->sum('total_amount');
-                
-            $prevRevenue = Order::whereIn('status', ['paid', 'shipped'])
+
+            $prevRevenue = Order::whereIn('status', ['paid', 'processing', 'shipped'])
                 ->whereBetween('created_at', [$prevStart, $prevEnd])
                 ->sum('total_amount');
 
-            // Calculate conversions strictly for paid and shipped orders
-            $currentPaidOrders = Order::whereIn('status', ['paid', 'shipped'])
+            $currentPaidOrders = Order::whereIn('status', ['paid', 'processing', 'shipped'])
                 ->whereBetween('created_at', [$start, $end])
                 ->count();
-                
-            $prevPaidOrders = Order::whereIn('status', ['paid', 'shipped'])
+
+            $prevPaidOrders = Order::whereIn('status', ['paid', 'processing', 'shipped'])
                 ->whereBetween('created_at', [$prevStart, $prevEnd])
                 ->count();
 
             $currentConversions = $currentOrders > 0 ? (int) round(($currentPaidOrders / $currentOrders) * 100) : 0;
             $prevConversions = $prevOrders > 0 ? (int) round(($prevPaidOrders / $prevOrders) * 100) : 0;
 
+            $totalReviews = Review::count();
+            $avgRating = $totalReviews > 0 ? round((float) Review::avg('rating'), 1) : 0;
+
             return response()->json([
                 'customers' => ['value' => $currentCustomers, 'variation' => $calculateVariation($currentCustomers, $prevCustomers)],
                 'conversions' => ['value' => $currentConversions, 'variation' => $calculateVariation($currentConversions, $prevConversions)],
                 'revenue' => ['value' => (float) $currentRevenue, 'variation' => $calculateVariation($currentRevenue, $prevRevenue)],
-                'orders' => ['value' => $currentOrders, 'variation' => $calculateVariation($currentOrders, $prevOrders)]
+                'orders' => ['value' => $currentOrders, 'variation' => $calculateVariation($currentOrders, $prevOrders)],
+                'reviews' => ['total' => $totalReviews, 'average_rating' => $avgRating],
             ]);
-
         } catch (\Exception $e) {
             return response()->json([
                 'status' => 'error',
                 'message' => $e->getMessage(),
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
-                'received_start' => $request->start,
-                'received_end' => $request->end
             ], 500);
         }
     }
@@ -101,52 +103,43 @@ class DashboardController extends Controller
             $chartData = [];
             $currentDate = clone $start;
 
-            // Pre-fetch all successful orders to avoid slow looping database queries
-            $orders = Order::whereIn('status', ['paid', 'shipped'])
+            $orders = Order::whereIn('status', ['paid', 'processing', 'shipped'])
                 ->whereBetween('created_at', [$start, $end])
                 ->get();
 
             while ($currentDate <= $end) {
                 $dateString = '';
                 $amount = 0;
-                
+
                 if ($period === 'monthly') {
                     $dateString = $currentDate->copy()->startOfMonth()->toDateString();
                     $amount = $orders->where('created_at', '>=', $currentDate->copy()->startOfMonth())
-                                     ->where('created_at', '<=', $currentDate->copy()->endOfMonth())
-                                     ->sum('total_amount');
+                        ->where('created_at', '<=', $currentDate->copy()->endOfMonth())
+                        ->sum('total_amount');
                     $currentDate->addMonth();
                 } elseif ($period === 'weekly') {
                     $dateString = $currentDate->copy()->startOfWeek()->toDateString();
                     $amount = $orders->where('created_at', '>=', $currentDate->copy()->startOfWeek())
-                                     ->where('created_at', '<=', $currentDate->copy()->endOfWeek())
-                                     ->sum('total_amount');
+                        ->where('created_at', '<=', $currentDate->copy()->endOfWeek())
+                        ->sum('total_amount');
                     $currentDate->addWeek();
-                } else { 
+                } else {
                     $dateString = $currentDate->toDateString();
-                    $amount = $orders->filter(function($order) use ($currentDate) {
-                        return $order->created_at->isSameDay($currentDate);
-                    })->sum('total_amount');
+                    $amount = $orders->filter(fn ($order) => $order->created_at->isSameDay($currentDate))->sum('total_amount');
                     $currentDate->addDay();
                 }
 
                 $chartData[] = [
                     'date' => $dateString,
-                    'amount' => (float) $amount
+                    'amount' => (float) $amount,
                 ];
             }
 
             return response()->json($chartData);
-
         } catch (\Exception $e) {
             return response()->json([
                 'status' => 'error',
                 'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-                'received_start' => $request->start,
-                'received_end' => $request->end,
-                'period' => $request->period
             ], 500);
         }
     }
@@ -166,7 +159,7 @@ class DashboardController extends Controller
 
             $end = $rawEnd ? Carbon::parse($rawEnd)->endOfDay() : Carbon::now()->endOfDay();
             $start = $rawStart ? Carbon::parse($rawStart)->startOfDay() : clone $end->copy()->subDays(30)->startOfDay();
-        
+
             $sales = Order::with('user')
                 ->whereBetween('created_at', [$start, $end])
                 ->orderBy('created_at', 'desc')
@@ -178,16 +171,15 @@ class DashboardController extends Controller
                         'date' => $order->created_at->toISOString(),
                         'status' => $order->status,
                         'customer_email' => $order->customer_email ?? 'internal@tjtech.com',
-                        'amount' => (float) $order->total_amount
+                        'amount' => (float) $order->total_amount,
                     ];
                 });
 
             return response()->json($sales);
-
         } catch (\Exception $e) {
             return response()->json([
                 'status' => 'error',
-                'message' => $e->getMessage()
+                'message' => $e->getMessage(),
             ], 500);
         }
     }

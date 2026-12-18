@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\ReviewVote;
+use App\Models\Wishlist;
 use App\Support\MediaUrl;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -14,26 +17,29 @@ class ProductController extends Controller
     public function index()
     {
         $products = Product::with('images')->orderBy('created_at', 'desc')->get();
+        $user = auth('sanctum')->user();
+        $wishlistIds = $user
+            ? Wishlist::where('user_id', $user->id)->pluck('product_id')->all()
+            : [];
 
-        $products->transform(function ($product) {
+        $products->transform(function ($product) use ($wishlistIds) {
             if ($product->image_path) {
                 $product->image_path = MediaUrl::normalize($product->image_path);
             }
-
             $product->images->transform(function ($image) {
                 if ($image->image_path) {
                     $image->image_path = MediaUrl::normalize($image->image_path);
                 }
                 return $image;
             });
-
+            $product->setAttribute('in_wishlist', in_array($product->id, $wishlistIds, true));
             return $product;
         });
 
         return response()->json($products);
     }
 
-    public function show($identifier)
+    public function show(Request $request, $identifier)
     {
         $query = Product::with('images', 'reviews.user');
 
@@ -54,6 +60,43 @@ class ProductController extends Controller
                 $image->image_path = MediaUrl::normalize($image->image_path);
             }
             return $image;
+        });
+
+        $user = auth('sanctum')->user();
+        $visitorKey = !$user ? substr(trim((string) $request->header('X-Visitor-Id', '')), 0, 128) : null;
+        if (!$user && !$visitorKey) {
+            $visitorKey = sha1((string) $request->ip() . '|' . (string) $request->userAgent());
+        }
+
+        $inWishlist = $user
+            ? Wishlist::where('user_id', $user->id)->where('product_id', $product->id)->exists()
+            : false;
+        $product->setAttribute('in_wishlist', $inWishlist);
+
+        $purchasedUserIds = OrderItem::where('product_id', $product->id)
+            ->whereHas('order', fn ($q) => $q->whereIn('status', ['paid', 'processing', 'shipped']))
+            ->with('order:id,user_id')
+            ->get()
+            ->pluck('order.user_id')
+            ->filter()
+            ->unique()
+            ->all();
+
+        $reviewIds = $product->reviews->pluck('id')->all();
+        $votesMap = [];
+        if (!empty($reviewIds)) {
+            $votesMap = ReviewVote::whereIn('review_id', $reviewIds)
+                ->when($user, fn ($q) => $q->where('user_id', $user->id))
+                ->when(!$user, fn ($q) => $q->where('visitor_key', $visitorKey))
+                ->pluck('vote', 'review_id')
+                ->all();
+        }
+
+        $product->reviews->transform(function ($review) use ($purchasedUserIds, $votesMap) {
+            $verified = (bool) $review->is_verified_purchase || in_array($review->user_id, $purchasedUserIds, true);
+            $review->setAttribute('is_verified_purchase', $verified);
+            $review->setAttribute('user_vote', $votesMap[$review->id] ?? null);
+            return $review;
         });
 
         $relatedProducts = Product::where('is_active', true)
@@ -84,11 +127,20 @@ class ProductController extends Controller
             'price' => 'required|numeric|min:0',
             'currency' => 'required|in:NGN,USD',
             'is_active' => 'required|boolean',
+            'allow_quantity' => 'nullable|boolean',
+            'stock_quantity' => 'nullable|integer|min:0',
+            'sku' => 'nullable|string|max:100',
+            'highlights' => 'nullable|array',
+            'highlights.*' => 'string|max:255',
             'image_path' => 'nullable|string',
             'r2_file_path' => 'nullable|string',
             'gallery_images' => 'nullable|array',
             'gallery_images.*' => 'string',
         ]);
+
+        if (!array_key_exists('allow_quantity', $validated) || $validated['allow_quantity'] === null) {
+            $validated['allow_quantity'] = $validated['type'] === 'hardware';
+        }
 
         $validated['slug'] = Str::slug($validated['name']) . '-' . uniqid();
         $product = Product::create($validated);
@@ -122,6 +174,11 @@ class ProductController extends Controller
             'price' => 'required|numeric|min:0',
             'currency' => 'required|in:NGN,USD',
             'is_active' => 'required|boolean',
+            'allow_quantity' => 'nullable|boolean',
+            'stock_quantity' => 'nullable|integer|min:0',
+            'sku' => 'nullable|string|max:100',
+            'highlights' => 'nullable|array',
+            'highlights.*' => 'string|max:255',
             'image_path' => 'nullable|string',
             'r2_file_path' => 'nullable|string',
             'gallery_images' => 'nullable|array',
@@ -145,6 +202,7 @@ class ProductController extends Controller
             );
 
             $toDelete = array_diff($existingPaths, $cleanNewPaths);
+
             foreach ($toDelete as $pathToDelete) {
                 if (!Str::startsWith($pathToDelete, 'http')) {
                     try {

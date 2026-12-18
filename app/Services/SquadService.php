@@ -26,7 +26,7 @@ class SquadService
                 'currency' => $order->currency,
                 'initiate_type' => 'inline',
                 'transaction_ref' => $order->reference_number,
-                'callback_url' => env('FRONTEND_URL', 'http://localhost:3000') . '/payment/verify'
+                'callback_url' => env('FRONTEND_URL', 'http://localhost:3000') . '/payment/verify',
             ]);
 
         if ($response->failed()) {
@@ -46,5 +46,53 @@ class SquadService
         }
 
         return null;
+    }
+
+    public function refundTransaction(string $reference, ?float $amount = null, ?string $reason = null): array
+    {
+        if (empty($this->secretKey)) {
+            return [
+                'success' => false,
+                'skipped' => true,
+                'message' => 'SQUAD_SECRET_KEY is not configured; refund recorded in ledger only.',
+            ];
+        }
+
+        try {
+            $payload = [
+                'transaction_ref' => $reference,
+                'gateway_transaction_ref' => $reference,
+                'reason_for_refund' => $reason ?: 'Admin initiated refund',
+                'refund_type' => 'Full',
+            ];
+            if ($amount !== null && $amount > 0) {
+                $payload['refund_amount'] = (int) round($amount * 100);
+            }
+
+            $response = Http::withToken($this->secretKey)
+                ->timeout(15)
+                ->post("{$this->baseUrl}/transaction/refund", $payload);
+
+            if ($response->successful() && ($response->json('status') === 200 || $response->json('success') === true)) {
+                return [
+                    'success' => true,
+                    'skipped' => false,
+                    'reference' => (string) ($response->json('data.gateway_refund_ref') ?? $reference),
+                    'message' => $response->json('message') ?? 'Refund submitted to Squad.',
+                ];
+            }
+
+            return [
+                'success' => false,
+                'skipped' => false,
+                'message' => $response->json('message') ?? ('Squad refund returned HTTP ' . $response->status()),
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'success' => false,
+                'skipped' => false,
+                'message' => 'Squad connection error: ' . $e->getMessage(),
+            ];
+        }
     }
 }

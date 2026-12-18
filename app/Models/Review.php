@@ -13,7 +13,20 @@ class Review extends Model
         'user_id',
         'product_id',
         'rating',
-        'comment'
+        'comment',
+        'helpful_count',
+        'not_helpful_count',
+        'admin_reply',
+        'admin_replied_at',
+        'is_verified_purchase',
+    ];
+
+    protected $casts = [
+        'rating' => 'integer',
+        'helpful_count' => 'integer',
+        'not_helpful_count' => 'integer',
+        'admin_replied_at' => 'datetime',
+        'is_verified_purchase' => 'boolean',
     ];
 
     public function user()
@@ -24,5 +37,10 @@ class Review extends Model
     public function product()
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function votes()
+    {
+        return $this->hasMany(ReviewVote::class);
     }
 }

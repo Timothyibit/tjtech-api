@@ -16,13 +16,27 @@ class Order extends Model
         'status',
         'total_amount',
         'currency',
-        'customer_name',   
-        'customer_email',   
-        'customer_phone'    
+        'customer_name',
+        'customer_email',
+        'customer_phone',
+        'payment_gateway',
+        'gateway_reference',
+        'cancelled_at',
+        'cancelled_reason',
+        'cancelled_by',
+        'refunded_at',
+        'refund_amount',
+        'refund_reason',
+        'refund_reference',
+        'refunded_by',
+        'admin_note',
     ];
 
     protected $casts = [
         'total_amount' => 'decimal:2',
+        'refund_amount' => 'decimal:2',
+        'cancelled_at' => 'datetime',
+        'refunded_at' => 'datetime',
     ];
 
     public function user()
@@ -33,5 +47,15 @@ class Order extends Model
     public function items()
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function cancelledByUser()
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function refundedByUser()
+    {
+        return $this->belongsTo(User::class, 'refunded_by');
     }
 }
