@@ -129,7 +129,7 @@ class FileStorageController extends Controller
         
         // Ensure we actually have a URL to return
         if (empty($baseUrl)) {
-            return response()->json(['error' => 'CLOUDFLARE_R2_URL is not configured in your .env file.'], 500);
+            return response()->json(['error' => 'File upload storage is not configured on the server.'], 500);
         }
 
         $publicUrl = $baseUrl . '/' . $path;

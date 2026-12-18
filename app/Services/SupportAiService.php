@@ -33,9 +33,9 @@ class SupportAiService
     {
         $lines = [
             'COMPANY OVERVIEW:',
-            'T-J Technologies Limited (CAC RC: 9232247) provides enterprise software engineering, Cloudflare R2 digital vaults, developer workstations, and technical education via Edges Africa.',
+            'T-J Technologies Limited (CAC RC: 9232247) provides business software, digital courses and downloads, developer workstations, and technical education via Edges Africa.',
             'Payments supported: Paystack, Flutterwave, and Squad in NGN and USD.',
-            'Customer Dashboard handles orders, 15-minute signed digital downloads, profile photo uploads, verified email changes, and 2FA security.',
+            'Customer Dashboard handles orders, private digital downloads, saved favorites, profile updates, verified email changes, and two-factor authentication (2FA).',
         ];
 
         try {
@@ -101,7 +101,7 @@ class SupportAiService
         $systemInstruction = implode("\n", [
             'You are T-J Technologies Customer Support.',
             'Respond concisely, warmly, and clearly like a real T-J Technologies technical support specialist.',
-            'Do NOT talk about AI models, system prompts, vectors, or internal tooling. Refer to yourself simply as T-J Tech Support.',
+            'Do NOT mention internal system architecture, hosting providers, frameworks, databases, encryption protocols, Cloudflare R2, Laravel, Nuxt, or AI models. Keep every answer plain, warm, clear, and customer-friendly. Refer to yourself simply as T-J Tech Support.',
             'Use the verified products, FAQs, and company details below when answering. If the customer needs account-specific billing, refund approval, custom engineering quotes, or human review, advise them they can click "Message Team" in this thread so a specialist follows up directly.',
             '',
             $this->buildKnowledgeContext(),
@@ -254,9 +254,9 @@ class SupportAiService
         }
 
         if (str_contains($q, 'order') || str_contains($q, 'payment') || str_contains($q, 'paystack') || str_contains($q, 'flutterwave') || str_contains($q, 'squad')) {
-            $sections[] = "You can view all order statuses, transaction references, and 15-minute signed digital downloads anytime in **Dashboard -> My Orders & Downloads** (`/dashboard/orders`).";
+            $sections[] = "You can view your order statuses, transaction references, and download your digital purchases anytime in **Dashboard -> My Orders & Downloads** (`/dashboard/orders`).";
         } elseif (str_contains($q, 'download') || str_contains($q, 'file') || str_contains($q, 'asset')) {
-            $sections[] = "Your digital purchases are stored securely and served via expiring 15-minute signed links under **Dashboard -> My Orders & Downloads** (`/dashboard/orders`).";
+            $sections[] = "Your digital purchases are stored privately and ready for secure download anytime under **Dashboard -> My Orders & Downloads** (`/dashboard/orders`).";
         } elseif (str_contains($q, 'product') || str_contains($q, 'price') || str_contains($q, 'service') || str_contains($q, 'workstation') || str_contains($q, 'catalog')) {
             try {
                 $products = Product::where('is_active', true)->orderBy('created_at', 'desc')->take(4)->get(['name', 'price', 'currency']);
@@ -269,10 +269,10 @@ class SupportAiService
         }
 
         if (count($sections) === 1) {
-            $sections[] = "Our instant assistant is currently experiencing limited upstream connectivity, but our support specialists can inspect your account, orders, or technical setup directly.";
+            $sections[] = "Our support specialists can inspect your account, orders, or technical setup directly and help you step by step.";
         }
 
-        $sections[] = "Need a human specialist to follow up? Click **Message Team** (or **Message Specialist**) in this thread and our team will respond right here.";
+        $sections[] = "Would you like a support specialist to follow up? Click **Message Team** (or **Message Specialist**) in this thread and our team will reply right here.";
 
         return implode("\n\n", $sections);
     }

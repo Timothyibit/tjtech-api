@@ -12,14 +12,13 @@ class CatalogSeeder extends Seeder
 {
     public function run(): void
     {
-        $admin = User::where('email', 'admin@tjtech.com')->first() ?? User::first();
-        $authorId = $admin?->id ?? 1;
+        $authorId = User::where('role', 'admin')->value('id') ?? User::value('id') ?? 1;
 
         $products = [
             [
                 'slug' => 'tj-enterprise-ai-cloud-vault-suite',
-                'name' => 'T-J Enterprise AI & Cloud Vault Suite',
-                'description' => 'Zero-egress secure cloud vault with AI-powered document processing, automated indexing, and team collaboration built on Cloudflare R2 and PostgreSQL pgvector.',
+                'name' => 'T-J Enterprise Cloud Vault Suite',
+                'description' => 'Private digital workspace and document library for teams, featuring smart search, organized resources, and instant customer downloads.',
                 'type' => 'digital',
                 'price' => 150000,
                 'currency' => 'NGN',
@@ -34,7 +33,7 @@ class CatalogSeeder extends Seeder
             [
                 'slug' => 'tj-developer-workstation-pro-core',
                 'name' => 'T-J Developer Workstation Pro Core',
-                'description' => 'Custom engineered high-performance workstation for machine learning, local LLM inference, container orchestration, and full-stack compilation workflows.',
+                'description' => 'Custom engineered high-performance workstation built for heavy software development, analytics, AI research, and creative workflows.',
                 'type' => 'hardware',
                 'price' => 850000,
                 'currency' => 'NGN',
@@ -71,21 +70,21 @@ class CatalogSeeder extends Seeder
             [
                 'category' => 'Hardware & Warranty',
                 'question' => 'What warranty and support is included with T-J Tech hardware?',
-                'answer' => 'All T-J Tech workstation and server hardware comes with a 2-year enterprise warranty, complimentary diagnostic support, and on-demand replacement parts.',
+                'answer' => 'All T-J Tech workstation and server hardware comes with a 2-year warranty, complimentary diagnostic support, and priority replacement parts.',
                 'is_active' => true,
                 'sort_order' => 1,
             ],
             [
-                'category' => 'Software & Cloud',
-                'question' => 'How does T-J Tech secure cloud data and prevent egress fees?',
-                'answer' => 'Our platform leverages Cloudflare R2 object storage paired with time-limited HMAC cryptographic signatures, eliminating data egress taxes while ensuring zero unauthorized access.',
+                'category' => 'Digital Downloads & Security',
+                'question' => 'How does T-J Tech protect my purchased files and digital downloads?',
+                'answer' => 'Your purchased courses, toolkits, and guides are kept private and unlocked only for verified buyers inside your Customer Dashboard.',
                 'is_active' => true,
                 'sort_order' => 2,
             ],
             [
                 'category' => 'Orders & Digital Downloads',
                 'question' => 'How do I download my digital software or training courses after payment?',
-                'answer' => 'Open Dashboard -> Orders once your payment is verified and click Download to generate a secure 15-minute Cloudflare R2 link.',
+                'answer' => 'Open Dashboard -> Orders once your payment is confirmed and click Download next to your item to start a secure download.',
                 'is_active' => true,
                 'sort_order' => 3,
             ],
@@ -101,13 +100,13 @@ class CatalogSeeder extends Seeder
         $articles = [
             [
                 'slug' => 'zero-egress-asset-vaults-cloudflare-r2',
-                'title' => 'Zero-Egress Asset Vaults: Delivering Video Courses with Cloudflare R2',
-                'excerpt' => 'How Edges Africa distributes high-definition digital learning modules and enterprise assets without incurring cloud egress penalties.',
+                'title' => 'Fast & Reliable Digital Course Delivery Across Africa',
+                'excerpt' => 'How Edges Africa delivers high-definition video lessons and starter kits reliably to learners everywhere.',
                 'status' => 'published',
                 'published_at' => '2026-03-05 09:00:00',
                 'user_id' => $authorId,
                 'image' => ['src' => 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&q=80&w=1200'],
-                'badge' => ['label' => 'Cloud Infrastructure'],
+                'badge' => ['label' => 'Digital Delivery'],
                 'authors' => [[
                     'name' => 'Timothy Ibitoye',
                     'to' => 'https://www.linkedin.com/in/timothyibit',
@@ -117,14 +116,14 @@ class CatalogSeeder extends Seeder
                     [
                         'id' => 'b-r2-1',
                         'type' => 'rich-text',
-                        'content' => "Cloud storage economics have become one of the most decisive factors in scaling digital education and enterprise SaaS platforms across Africa.\n\n## Key Architectural Advantages\n\n- **Zero Egress Bandwidth Penalties:** Distribute large software kits globally without per-gigabyte transfer fees.\n- **Time-Limited Cryptographic Access:** Paying customers receive a signed URL valid for 15 minutes.\n- **Multi-Currency Ledger Integration:** Instant fulfillment triggered via verified Paystack, Flutterwave, and Squad callbacks.",
+                        'content' => "Students and teams deserve digital courses and toolkits that download quickly and stay protected.\n\n## What You Get\n\n- **Fast Global Downloads:** Access course packages smoothly from any supported region.\n- **Private Buyer Access:** Files remain protected and unlock immediately inside your Customer Dashboard after checkout.\n- **Flexible Checkout:** Pay in NGN or USD via Paystack, Flutterwave, and Squad.",
                     ],
                 ],
             ],
             [
                 'slug' => 'human-capacity-development-scaling-technical-vocational-education-in-africa',
                 'title' => 'Human Capacity Development: Scaling Technical Vocational Education in Africa',
-                'excerpt' => 'The founding mission of Edges Africa and how practical systems engineering curricula bridge the continental digital skills deficit.',
+                'excerpt' => 'The founding mission of Edges Africa and how practical technical training bridges the digital skills gap.',
                 'status' => 'published',
                 'published_at' => '2026-03-28 09:00:00',
                 'user_id' => $authorId,
@@ -139,7 +138,7 @@ class CatalogSeeder extends Seeder
                     [
                         'id' => 'b-ed-1',
                         'type' => 'rich-text',
-                        'content' => "Africa's expanding digital economy demands battle-tested software engineers, cloud architects, and hardware systems specialists.\n\n## Core Pillars of Edges Africa\n\n- **Production Systems Engineering:** Hands-on mastery of decoupled architectures using Nuxt 4 and Laravel APIs.\n- **Applied AI & RAG Pipelines:** Grounding assistant workflows in verified corporate documentation.\n- **FinTech & Enterprise Security:** Implementing cryptographic webhook verification and 2FA perimeters.",
+                        'content' => "Africa's expanding digital economy demands confident builders, systems engineers, and technical leaders.\n\n## Core Pillars of Edges Africa\n\n- **Practical Software Training:** Hands-on project modules focused on real-world problem solving.\n- **Guided Support:** Clear answers and documentation to keep learners moving forward.\n- **Business & Security Basics:** Understanding payments, account safety, and reliable customer experiences.",
                     ],
                 ],
             ],

@@ -149,7 +149,7 @@ class OrderController extends Controller
         $gatewayResult = [
             'success' => false,
             'skipped' => true,
-            'message' => 'Manual ledger refund recorded.',
+            'message' => 'Manual refund recorded.',
             'reference' => null,
         ];
 
@@ -189,8 +189,8 @@ class OrderController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => $gatewayResult['success']
-                ? 'Refund processed via gateway and ledger updated.'
-                : 'Order marked as refunded in ledger.',
+                ? 'Refund processed via payment provider and order updated.'
+                : 'Order marked as refunded.',
             'gateway_result' => $gatewayResult,
             'order' => $order->fresh(['user', 'items.product']),
         ]);

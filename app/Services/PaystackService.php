@@ -56,7 +56,7 @@ class PaystackService
             return [
                 'success' => false,
                 'skipped' => true,
-                'message' => 'PAYSTACK_SECRET_KEY is not configured; refund recorded in ledger only.',
+                'message' => 'Automated gateway refund is not enabled right now; refund has been recorded on the order.',
             ];
         }
 
