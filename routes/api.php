@@ -64,6 +64,7 @@ Route::prefix('v1')->group(function () {
 
     // Unified Support Desk (supports Sanctum Bearer users & guest X-Support-Visitor sessions)
     Route::prefix('support')->group(function () {
+        Route::get('/health', [SupportController::class, 'health']);
         Route::get('/conversations', [SupportController::class, 'index']);
         Route::post('/conversations', [SupportController::class, 'store']);
         Route::get('/conversations/{id}', [SupportController::class, 'show']);

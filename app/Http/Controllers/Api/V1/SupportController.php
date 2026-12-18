@@ -21,6 +21,20 @@ class SupportController extends Controller
     {
     }
 
+    public function health(): JsonResponse
+    {
+        $lastEvent = SupportEvent::orderByDesc('id')->first();
+        $detail = $lastEvent?->detail ? preg_replace('/(AIza[0-9A-Za-z_-]{10,}|gsk_[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,})/', '[REDACTED]', (string) $lastEvent->detail) : null;
+
+        return response()->json([
+            'gemini_configured' => $this->aiService->resolveGeminiKey() !== '',
+            'groq_configured' => $this->aiService->resolveGroqKey() !== '',
+            'openai_configured' => $this->aiService->resolveOpenAiKey() !== '',
+            'last_event_type' => $lastEvent?->event_type,
+            'last_event_detail' => $detail,
+        ]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $user = $this->resolveSanctumUser();

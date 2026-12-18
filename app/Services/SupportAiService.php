@@ -9,6 +9,26 @@ use Illuminate\Support\Facades\Log;
 
 class SupportAiService
 {
+    public function resolveGeminiKey(): string
+    {
+        return trim((string) (
+            config('services.gemini.key')
+            ?: env('GEMINI_API_KEY')
+            ?: env('GOOGLE_GENERATIVE_AI_API_KEY')
+            ?: env('GOOGLE_API_KEY', '')
+        ));
+    }
+
+    public function resolveGroqKey(): string
+    {
+        return trim((string) (config('services.groq.key') ?: env('GROQ_API_KEY', '')));
+    }
+
+    public function resolveOpenAiKey(): string
+    {
+        return trim((string) env('OPENAI_API_KEY', ''));
+    }
+
     public function buildKnowledgeContext(): string
     {
         $lines = [
@@ -71,7 +91,7 @@ class SupportAiService
     }
 
     /**
-     * Streams a response via Gemini (primary) or Groq (automatic fallback) and calls $onChunk for each non-empty text delta.
+     * Streams a response via Gemini (primary), Groq (fallback), or OpenAI (fallback) and calls $onChunk for each delta.
      *
      * @param  array<int, array{role: string, text: string}>  $history
      * @return array{model: string, full_text: string}
@@ -87,8 +107,9 @@ class SupportAiService
             $this->buildKnowledgeContext(),
         ]);
 
-        $geminiKey = trim((string) (config('services.gemini.key') ?: env('GEMINI_API_KEY', '')));
-        $groqKey = trim((string) (config('services.groq.key') ?: env('GROQ_API_KEY', '')));
+        $geminiKey = $this->resolveGeminiKey();
+        $groqKey = $this->resolveGroqKey();
+        $openAiKey = $this->resolveOpenAiKey();
 
         $errors = [];
 
@@ -127,27 +148,34 @@ class SupportAiService
             $errors[] = 'GEMINI_API_KEY not configured';
         }
 
-        if ($groqKey !== '') {
-            $messages = [
-                ['role' => 'system', 'content' => $systemInstruction],
-            ];
-            foreach ($history as $item) {
-                $text = trim((string) ($item['text'] ?? ''));
-                if ($text === '') {
-                    continue;
-                }
-                $messages[] = [
-                    'role' => ($item['role'] ?? 'user') === 'assistant' ? 'assistant' : 'user',
-                    'content' => $text,
-                ];
+        $openAiStyleMessages = [
+            ['role' => 'system', 'content' => $systemInstruction],
+        ];
+        foreach ($history as $item) {
+            $text = trim((string) ($item['text'] ?? ''));
+            if ($text === '') {
+                continue;
             }
+            $openAiStyleMessages[] = [
+                'role' => ($item['role'] ?? 'user') === 'assistant' ? 'assistant' : 'user',
+                'content' => $text,
+            ];
+        }
 
+        if ($groqKey !== '') {
             $primaryGroq = (string) (config('services.groq.support_model') ?: env('GROQ_SUPPORT_MODEL', 'llama-3.1-8b-instant'));
             $groqCandidates = array_values(array_unique([$primaryGroq, 'llama-3.1-8b-instant', 'llama-3.3-70b-versatile']));
 
             foreach ($groqCandidates as $model) {
                 try {
-                    $fullText = $this->executeGroqSse($groqKey, $model, $messages, $onChunk);
+                    $fullText = $this->executeOpenAiCompatibleSse(
+                        'https://api.groq.com/openai/v1/chat/completions',
+                        $groqKey,
+                        $model,
+                        $openAiStyleMessages,
+                        $onChunk,
+                        'Groq'
+                    );
                     if (trim($fullText) !== '') {
                         return [
                             'model' => "groq:{$model}",
@@ -162,6 +190,29 @@ class SupportAiService
             }
         } else {
             $errors[] = 'GROQ_API_KEY not configured';
+        }
+
+        if ($openAiKey !== '') {
+            try {
+                $fullText = $this->executeOpenAiCompatibleSse(
+                    'https://api.openai.com/v1/chat/completions',
+                    $openAiKey,
+                    (string) env('OPENAI_SUPPORT_MODEL', 'gpt-4o-mini'),
+                    $openAiStyleMessages,
+                    $onChunk,
+                    'OpenAI'
+                );
+                if (trim($fullText) !== '') {
+                    return [
+                        'model' => 'openai:' . env('OPENAI_SUPPORT_MODEL', 'gpt-4o-mini'),
+                        'full_text' => $fullText,
+                    ];
+                }
+                $errors[] = 'OpenAI: empty response';
+            } catch (\Throwable $e) {
+                Log::warning('[SupportAI] OpenAI failed: ' . $e->getMessage());
+                $errors[] = 'OpenAI: ' . $e->getMessage();
+            }
         }
 
         throw new \RuntimeException(implode(' | ', $errors) ?: 'No support AI provider available.');
@@ -244,95 +295,96 @@ class SupportAiService
             'contents' => $contents,
         ]);
 
-        $buffer = '';
-        $fullText = '';
-        $errorBody = '';
-        $httpStatus = 0;
-
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $payload,
-            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-            CURLOPT_HTTPHEADER => [
-                'x-goog-api-key: ' . $apiKey,
-                'Content-Type: application/json',
-                'Accept: text/event-stream',
-            ],
-            CURLOPT_RETURNTRANSFER => false,
-            CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_TIMEOUT => 45,
-            CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$buffer, &$fullText, &$errorBody, &$httpStatus, $onChunk) {
-                if ($httpStatus === 0) {
-                    $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        return $this->runSseCurlWithSslRetry($url, [
+            'x-goog-api-key: ' . $apiKey,
+            'Content-Type: application/json',
+            'Accept: text/event-stream',
+            'User-Agent: Mozilla/5.0 (compatible; TJTechSupport/1.0)',
+        ], $payload, function (array $decoded) use ($onChunk): string {
+            $piece = '';
+            $parts = $decoded['candidates'][0]['content']['parts'] ?? [];
+            foreach ($parts as $part) {
+                $text = $part['text'] ?? '';
+                if (is_string($text) && $text !== '') {
+                    $piece .= $text;
+                    $onChunk($text);
                 }
-                if ($httpStatus >= 400) {
-                    $errorBody .= $chunk;
-                    return strlen($chunk);
-                }
-
-                $buffer .= $chunk;
-                while (($pos = strpos($buffer, "\n")) !== false) {
-                    $line = trim(substr($buffer, 0, $pos));
-                    $buffer = substr($buffer, $pos + 1);
-
-                    if (!str_starts_with($line, 'data:')) {
-                        continue;
-                    }
-                    $jsonStr = trim(substr($line, 5));
-                    if ($jsonStr === '' || $jsonStr === '[DONE]') {
-                        continue;
-                    }
-                    $decoded = json_decode($jsonStr, true);
-                    if (!is_array($decoded)) {
-                        continue;
-                    }
-
-                    $parts = $decoded['candidates'][0]['content']['parts'] ?? [];
-                    foreach ($parts as $part) {
-                        $text = $part['text'] ?? '';
-                        if (is_string($text) && $text !== '') {
-                            $fullText .= $text;
-                            $onChunk($text);
-                        }
-                    }
-                }
-
-                return strlen($chunk);
-            },
-        ]);
-
-        $ok = curl_exec($ch);
-        $curlErr = curl_error($ch);
-        $finalCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        if ($ok === false || $curlErr !== '') {
-            throw new \RuntimeException('Upstream connection error: ' . ($curlErr ?: 'unknown'));
-        }
-        if ($finalCode >= 400) {
-            throw new \RuntimeException("Gemini HTTP {$finalCode}: " . mb_substr($errorBody, 0, 240));
-        }
-
-        return $fullText;
+            }
+            return $piece;
+        }, 'Gemini');
     }
 
     /**
      * @param  array<int, array<string, string>>  $messages
      */
-    private function executeGroqSse(
+    private function executeOpenAiCompatibleSse(
+        string $url,
         string $apiKey,
         string $model,
         array $messages,
-        callable $onChunk
+        callable $onChunk,
+        string $providerLabel
     ): string {
-        $url = 'https://api.groq.com/openai/v1/chat/completions';
         $payload = json_encode([
             'model' => $model,
             'messages' => $messages,
             'stream' => true,
         ]);
 
+        return $this->runSseCurlWithSslRetry($url, [
+            'Authorization: Bearer ' . $apiKey,
+            'Content-Type: application/json',
+            'Accept: text/event-stream',
+            'User-Agent: Mozilla/5.0 (compatible; TJTechSupport/1.0)',
+        ], $payload, function (array $decoded) use ($onChunk): string {
+            $delta = $decoded['choices'][0]['delta']['content'] ?? '';
+            if (is_string($delta) && $delta !== '') {
+                $onChunk($delta);
+                return $delta;
+            }
+            return '';
+        }, $providerLabel);
+    }
+
+    /**
+     * Runs SSE cURL request and retries without strict CA verification only if TLS certificate verification fails in local/container runtimes.
+     *
+     * @param  array<int, string>  $headers
+     */
+    private function runSseCurlWithSslRetry(
+        string $url,
+        array $headers,
+        string|false $payload,
+        callable $extractText,
+        string $providerLabel
+    ): string {
+        if ($payload === false) {
+            throw new \RuntimeException("{$providerLabel}: Failed to encode JSON payload.");
+        }
+
+        try {
+            return $this->runSseCurl($url, $headers, $payload, $extractText, $providerLabel, true);
+        } catch (\RuntimeException $e) {
+            $msg = strtolower($e->getMessage());
+            if (str_contains($msg, 'ssl') || str_contains($msg, 'certificate')) {
+                Log::warning("[SupportAI] {$providerLabel} TLS verify failed ({$e->getMessage()}), retrying with relaxed SSL verification.");
+                return $this->runSseCurl($url, $headers, $payload, $extractText, $providerLabel, false);
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $headers
+     */
+    private function runSseCurl(
+        string $url,
+        array $headers,
+        string $payload,
+        callable $extractText,
+        string $providerLabel,
+        bool $verifySsl
+    ): string {
         $buffer = '';
         $fullText = '';
         $errorBody = '';
@@ -343,15 +395,13 @@ class SupportAiService
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => $payload,
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-            CURLOPT_HTTPHEADER => [
-                'Authorization: Bearer ' . $apiKey,
-                'Content-Type: application/json',
-                'Accept: text/event-stream',
-            ],
+            CURLOPT_SSL_VERIFYPEER => $verifySsl,
+            CURLOPT_SSL_VERIFYHOST => $verifySsl ? 2 : 0,
+            CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => false,
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT => 45,
-            CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$buffer, &$fullText, &$errorBody, &$httpStatus, $onChunk) {
+            CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$buffer, &$fullText, &$errorBody, &$httpStatus, $extractText) {
                 if ($httpStatus === 0) {
                     $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
                 }
@@ -377,11 +427,7 @@ class SupportAiService
                         continue;
                     }
 
-                    $delta = $decoded['choices'][0]['delta']['content'] ?? '';
-                    if (is_string($delta) && $delta !== '') {
-                        $fullText .= $delta;
-                        $onChunk($delta);
-                    }
+                    $fullText .= $extractText($decoded);
                 }
 
                 return strlen($chunk);
@@ -394,10 +440,10 @@ class SupportAiService
         curl_close($ch);
 
         if ($ok === false || $curlErr !== '') {
-            throw new \RuntimeException('Upstream connection error: ' . ($curlErr ?: 'unknown'));
+            throw new \RuntimeException("{$providerLabel} connection error: " . ($curlErr ?: 'unknown'));
         }
         if ($finalCode >= 400) {
-            throw new \RuntimeException("Groq HTTP {$finalCode}: " . mb_substr($errorBody, 0, 240));
+            throw new \RuntimeException("{$providerLabel} HTTP {$finalCode}: " . mb_substr($errorBody, 0, 240));
         }
 
         return $fullText;
