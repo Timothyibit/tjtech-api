@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\FileStorageController;
 use App\Http\Controllers\Api\V1\MediaController;
 use App\Http\Controllers\Api\V1\OrderController;
+use App\Http\Controllers\Api\V1\PortfolioController;
 use App\Http\Controllers\Api\V1\PublicContentController;
 use App\Http\Controllers\Api\V1\ReviewController;
 use App\Http\Controllers\Api\V1\SupportController;
@@ -56,6 +57,7 @@ Route::prefix('v1')->group(function () {
     Route::get('/articles', [PublicContentController::class, 'articles']);
     Route::get('/articles/{slug}', [PublicContentController::class, 'article']);
     Route::get('/faqs', [PublicContentController::class, 'faqs']);
+    Route::get('/portfolio', [PortfolioController::class, 'index']);
     Route::get('/products', [ProductController::class, 'index']);
     Route::get('/products/{slug}', [ProductController::class, 'show']);
     Route::post('/products/{productId}/reviews/{reviewId}/helpful', [ReviewController::class, 'vote']);
@@ -185,6 +187,11 @@ Route::middleware(['auth:sanctum', '2fa.verified'])->prefix('v1')->group(functio
 
         Route::apiResource('articles', ArticleController::class);
         Route::apiResource('faqs', FaqController::class);
+        Route::get('/portfolio', [PortfolioController::class, 'adminIndex']);
+        Route::put('/portfolio', [PortfolioController::class, 'updateAll']);
+        Route::put('/portfolio/{section}', [PortfolioController::class, 'updateSection']);
+        Route::post('/portfolio/reset/{section}', [PortfolioController::class, 'resetSection']);
+        Route::post('/portfolio/upload', [PortfolioController::class, 'upload']);
         Route::apiResource('products', ProductController::class);
     });
 });

@@ -25,6 +25,7 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             CatalogSeeder::class,
+            PortfolioSettingSeeder::class,
         ]);
     }
 }
