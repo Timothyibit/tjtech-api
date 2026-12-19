@@ -4,33 +4,26 @@ namespace App\Support;
 
 class PortfolioDefaults
 {
-    public const SECTIONS = [
-        'profile',
-        'hero',
-        'about',
-        'experience',
-        'capabilities',
-        'projectsPage',
-        'projects',
-        'credentials',
-        'blog',
-        'testimonials',
-        'faq',
-        'cta',
-        'aboutPage',
-        'speakingPage',
-        'footerLinks',
-        'seo',
-    ];
-
     public static function allowedSections(): array
     {
-        return self::SECTIONS;
-    }
-
-    public static function get(string $section): array
-    {
-        return self::all()[$section] ?? [];
+        return [
+            'profile',
+            'hero',
+            'about',
+            'experience',
+            'capabilities',
+            'projectsPage',
+            'projects',
+            'credentials',
+            'blog',
+            'testimonials',
+            'faq',
+            'cta',
+            'aboutPage',
+            'speakingPage',
+            'footerLinks',
+            'seo',
+        ];
     }
 
     public static function all(): array
@@ -72,33 +65,38 @@ class PortfolioDefaults
                 ],
                 'images' => [
                     [
-                        'src' => '/assets/aistudio/home_b993fb65.png',
-                        'alt' => 'Edges Africa — Learning Management Platform',
-                        'fit' => 'cover',
+                        'src' => '/assets/aistudio/1_961bccc9.png',
+                        'alt' => 'Responsive Frontend Development — Big Dream Homes',
+                        'fit' => 'contain',
                     ],
                     [
-                        'src' => '/assets/aistudio/bg3_0ed03a66.png',
-                        'alt' => 'Big Dream Homes — Real Estate Technology Platform',
-                        'fit' => 'cover',
+                        'src' => '/assets/aistudio/2_0d71905e.png',
+                        'alt' => 'Modern SaaS UI/UX Design — Edges Africa',
+                        'fit' => 'contain',
+                    ],
+                    [
+                        'src' => '/assets/aistudio/3_3caac9b4.png',
+                        'alt' => 'End-to-End Web Application Development — TrendNarra',
+                        'fit' => 'contain',
+                    ],
+                    [
+                        'src' => '/assets/aistudio/3_d4ae025b.png',
+                        'alt' => 'Clean Architecture: React, Node & Laravel',
+                        'fit' => 'contain',
+                    ],
+                    [
+                        'src' => '/assets/aistudio/2_21d6f95f.png',
+                        'alt' => 'Responsive Business Platforms — Big Dream Homes',
+                        'fit' => 'contain',
+                    ],
+                    [
+                        'src' => '/assets/aistudio/1_61592023.png',
+                        'alt' => 'SaaS & Dashboard Expert — Edges Africa',
+                        'fit' => 'contain',
                     ],
                     [
                         'src' => '/assets/aistudio/mdmi_devotional_app_launch_e819ee99.jpg',
                         'alt' => 'MDMI Devotionals — Mobile Application',
-                        'fit' => 'cover',
-                    ],
-                    [
-                        'src' => '/assets/aistudio/tr_Home_Page_51287f3d.png',
-                        'alt' => 'TrendNarra — Digital Media & Publishing Platform',
-                        'fit' => 'cover',
-                    ],
-                    [
-                        'src' => '/assets/aistudio/std_dash_17fd63db.png',
-                        'alt' => 'Edges Africa — Student Learning Portal',
-                        'fit' => 'cover',
-                    ],
-                    [
-                        'src' => '/assets/aistudio/Course_Builder_e540c593.png',
-                        'alt' => 'Edges Africa — Curriculum Studio',
                         'fit' => 'cover',
                     ],
                     [
@@ -200,8 +198,8 @@ class PortfolioDefaults
             ],
             'projectsPage' => [
                 'title' => 'Selected Work & Case Studies',
-                'description' => 'A collection of digital products, software platforms and technology solutions developed by Timothy Ibitoye and T-J Technologies. Each project reflects a commitment to engineering excellence, thoughtful design and practical innovation — transforming real-world challenges into reliable digital experiences.',
-                'sectionTitle' => 'Delivered Digital Solutions',
+                'description' => 'A collection of products, platforms and digital experiences designed, engineered and brought to life by Timothy Ibitoye and T-J Technologies. Each project represents a real challenge, a thoughtful solution and an opportunity to create meaningful impact.',
+                'sectionTitle' => 'Selected Work',
                 'sectionDescription' => 'A curated selection of web platforms, mobile applications and software systems developed for businesses, communities and institutions.',
                 'exploreAllLabel' => 'Explore All Case Studies',
                 'links' => [
@@ -242,12 +240,20 @@ class PortfolioDefaults
                     'impact' => 'Unified commerce, customer management and support operations within a centralized digital ecosystem.',
                     'image' => '/assets/aistudio/T-J_Technologies_3d_55267ffa.png',
                     'fit' => 'cover',
-                    'screenshots' => ['/assets/aistudio/T-J_Technologies_3d_55267ffa.png'],
+                    'screenshots' => [
+                        '/assets/aistudio/T-J_Technologies_3d_55267ffa.png',
+                    ],
                     'url' => '/products',
                     'secondaryUrl' => '',
                     'secondaryLabel' => '',
                     'repoUrl' => 'https://github.com/Timothyibit',
-                    'tags' => ['E-Commerce', 'Enterprise Software', 'Nuxt 4', 'Laravel API', 'Payment Integrations'],
+                    'tags' => [
+                        'E-Commerce',
+                        'Enterprise Software',
+                        'Nuxt 4',
+                        'Laravel API',
+                        'Payment Integrations',
+                    ],
                     'date' => '2026-04-01T00:00:00.000Z',
                     'featured' => true,
                 ],
@@ -287,15 +293,17 @@ class PortfolioDefaults
                 ],
                 [
                     'id' => 'proptech-solutions',
-                    'title' => 'Big Dream Homes & Apartments — Real Estate Technology Platform',
+                    'title' => 'Big Dream Homes & Apartments — Property Management Platform',
                     'category' => 'PropTech',
                     'role' => 'Lead Full-Stack Software Engineer & Digital Product Designer',
                     'contributors' => 'Collaboration with GenNextJs & David Ibitoye',
-                    'description' => 'A comprehensive property management and discovery platform designed to modernize real estate operations and improve the property investment experience. Integrates digital property listings, advanced search and filtering, investor engagement tools, secure administrative workflows and WhatsApp-enabled inspection booking.',
+                    'description' => 'A property technology platform simplifying property discovery, administration and customer engagement. Integrates digital property listings, advanced search and filtering, investor engagement tools, secure administrative workflows and WhatsApp-enabled inspection booking.',
                     'impact' => 'Transformed manual property management processes into a centralized, accessible digital platform.',
                     'image' => '/assets/aistudio/bg3_0ed03a66.png',
                     'fit' => 'cover',
                     'screenshots' => [
+                        '/assets/aistudio/1_961bccc9.png',
+                        '/assets/aistudio/2_21d6f95f.png',
                         '/assets/aistudio/bg3_0ed03a66.png',
                         '/assets/aistudio/bg4_b7f8c480.png',
                         '/assets/aistudio/bg5_f4da9a2e.png',
@@ -306,7 +314,13 @@ class PortfolioDefaults
                     'secondaryUrl' => '',
                     'secondaryLabel' => '',
                     'repoUrl' => 'https://github.com/Timothyibit',
-                    'tags' => ['PropTech', 'Digital Transformation', 'Next.js 14', 'MongoDB', 'Prisma'],
+                    'tags' => [
+                        'PropTech',
+                        'Digital Transformation',
+                        'Next.js 14',
+                        'MongoDB',
+                        'Prisma',
+                    ],
                     'date' => '2026-01-15T00:00:00.000Z',
                     'featured' => true,
                 ],
@@ -321,6 +335,8 @@ class PortfolioDefaults
                     'image' => '/assets/aistudio/home_b993fb65.png',
                     'fit' => 'cover',
                     'screenshots' => [
+                        '/assets/aistudio/2_0d71905e.png',
+                        '/assets/aistudio/1_61592023.png',
                         '/assets/aistudio/home_b993fb65.png',
                         '/assets/aistudio/std_dash_17fd63db.png',
                         '/assets/aistudio/Course_Builder_e540c593.png',
@@ -333,7 +349,13 @@ class PortfolioDefaults
                     'secondaryUrl' => '',
                     'secondaryLabel' => '',
                     'repoUrl' => 'https://github.com/Timothyibit',
-                    'tags' => ['EdTech', 'SaaS', 'Learning Management Platform', 'Video.js', 'Analytics'],
+                    'tags' => [
+                        'EdTech',
+                        'SaaS',
+                        'Learning Management Platform',
+                        'Video.js',
+                        'Analytics',
+                    ],
                     'date' => '2025-12-01T00:00:00.000Z',
                     'featured' => true,
                 ],
@@ -348,6 +370,8 @@ class PortfolioDefaults
                     'image' => '/assets/aistudio/tr_Home_Page_51287f3d.png',
                     'fit' => 'cover',
                     'screenshots' => [
+                        '/assets/aistudio/3_3caac9b4.png',
+                        '/assets/aistudio/3_d4ae025b.png',
                         '/assets/aistudio/tr_Home_Page_51287f3d.png',
                         '/assets/aistudio/home_page_a797902b.png',
                         '/assets/aistudio/tr_blog_5b88662b.png',
@@ -360,7 +384,13 @@ class PortfolioDefaults
                     'secondaryUrl' => '',
                     'secondaryLabel' => '',
                     'repoUrl' => 'https://github.com/Timothyibit',
-                    'tags' => ['Digital Media', 'Content Management', 'Next.js', 'MongoDB Atlas', 'Prisma'],
+                    'tags' => [
+                        'Digital Media',
+                        'Content Management',
+                        'Next.js',
+                        'MongoDB Atlas',
+                        'Prisma',
+                    ],
                     'date' => '2025-10-15T00:00:00.000Z',
                     'featured' => true,
                 ],
@@ -390,7 +420,13 @@ class PortfolioDefaults
                     'secondaryUrl' => '',
                     'secondaryLabel' => '',
                     'repoUrl' => 'https://github.com/Timothyibit',
-                    'tags' => ['HealthTech', 'Data Visualization & Analytics', 'Node.js', 'Express', 'MongoDB'],
+                    'tags' => [
+                        'HealthTech',
+                        'Data Visualization & Analytics',
+                        'Node.js',
+                        'Express',
+                        'MongoDB',
+                    ],
                     'date' => '2025-06-01T00:00:00.000Z',
                     'featured' => true,
                 ],
@@ -408,12 +444,18 @@ class PortfolioDefaults
                         '/assets/aistudio/game1_0290bf38.png',
                         '/assets/aistudio/game2_fc97129c.png',
                         '/assets/aistudio/game3_b0f9a1ba.png',
+                        '/assets/aistudio/3_d4ae025b.png',
                     ],
                     'url' => 'https://lnkd.in/dSKHpqKz',
                     'secondaryUrl' => '',
                     'secondaryLabel' => '',
                     'repoUrl' => 'https://github.com/Timothyibit',
-                    'tags' => ['Interactive Development', 'Game Engineering', 'JavaScript', 'HTML5 & CSS3'],
+                    'tags' => [
+                        'Interactive Development',
+                        'Game Engineering',
+                        'JavaScript',
+                        'HTML5 & CSS3',
+                    ],
                     'date' => '2025-03-01T00:00:00.000Z',
                     'featured' => true,
                 ],
